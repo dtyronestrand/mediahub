@@ -18,9 +18,9 @@ type Movie struct {
 	Monitored bool
 }
 
-type FileInfo struct {
+type VideoFile struct {
 	Name string
-	Size string
+	Size int64
 }
 
 var videoExtensions = map[string]struct{}{
@@ -32,28 +32,36 @@ var videoExtensions = map[string]struct{}{
 }
 
 func main() {
-	fmt.Println("MediaHub is running...")
 	var minimumSize int64
 	flag.Int64Var(&minimumSize, "m", 0, "Minimum file size in bytes to consider as a video")
 	flag.Parse()
 
-	if len(os.Args) < 2 {
-		fmt.Fprintf(os.Stderr, "Usage: %s <video_folder>\n", os.Args[0])
+	if flag.NArg() != 1 {
+		fmt.Fprintf(os.Stderr, "Usage: %s [-m <min_size>] <video_folder>\n", os.Args[0])
+		flag.PrintDefaults()
 		os.Exit(1)
 	}
 
-	videoFolder := os.Args[1]
+	videoFolder := flag.Arg(0)
 	files, err := scanVideoFolder(videoFolder, minimumSize)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error scanning video folder: %v\n", err)
 		os.Exit(1)
 	}
 
-	fmt.Printf("Found %d video files in %q\n", len(files), videoFolder)
+	fmt.Printf("Found %d video files in %q\n Total size: %s\n", len(files), videoFolder, humanSize(totalSize(files)))
 	for _, file := range files {
-		fmt.Printf("- %s (%s )\n", file.Name, file.Size)
+
+		fmt.Printf("- %s (%s )\n", file.Name, humanSize(file.Size))
 	}
 
+}
+func totalSize(files []VideoFile) int64 {
+	var total int64
+	for _, file := range files {
+		total += file.Size
+	}
+	return total
 }
 
 func (m *Movie) Describe() string {
@@ -115,11 +123,11 @@ func monitored(movies []*Movie) []*Movie {
 	return result
 }
 
-func scanVideoFolder(folder string, minimumSize int64) ([]FileInfo, error) {
-	var files []FileInfo
+func scanVideoFolder(folder string, minimumSize int64) ([]VideoFile, error) {
+	var files []VideoFile
 	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error accessing %q: %v\n", path, err)
+
 			return err
 		}
 		if d.IsDir() {
@@ -127,8 +135,8 @@ func scanVideoFolder(folder string, minimumSize int64) ([]FileInfo, error) {
 		}
 		info, err := d.Info()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error getting info for %q: %v\n", path, err)
-			return err
+
+			return nil
 		}
 		if info.Size() < minimumSize {
 			return nil
@@ -136,9 +144,14 @@ func scanVideoFolder(folder string, minimumSize int64) ([]FileInfo, error) {
 		if !isVideo(filepath.Ext(d.Name())) {
 			return nil
 		}
-		files = append(files, FileInfo{
-			Name: d.Name(),
-			Size: humanSize(info.Size()),
+		relPath, err := filepath.Rel(folder, path)
+		if err != nil {
+
+			return err
+		}
+		files = append(files, VideoFile{
+			Name: relPath,
+			Size: info.Size(),
 		})
 		return nil
 	})

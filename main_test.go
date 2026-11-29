@@ -131,10 +131,10 @@ func TestScanVideoFolder(t *testing.T) {
 		if err != nil {
 			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
 		}
-		want := []FileInfo{
-			{Name: "movie.mp4", Size: "2.0 KB"},
-			{Name: "clip.MOV", Size: "1.0 KB"},
-			{Name: "small.mkv", Size: "100 B"},
+		want := []VideoFile{
+			{Name: "movie.mp4", Size: 2048},
+			{Name: filepath.Join("nested", "clip.MOV"), Size: 1024},
+			{Name: "small.mkv", Size: 100},
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
@@ -146,9 +146,9 @@ func TestScanVideoFolder(t *testing.T) {
 		if err != nil {
 			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
 		}
-		want := []FileInfo{
-			{Name: "movie.mp4", Size: "2.0 KB"},
-			{Name: "clip.MOV", Size: "1.0 KB"},
+		want := []VideoFile{
+			{Name: "movie.mp4", Size: 2048},
+			{Name: filepath.Join("nested", "clip.MOV"), Size: 1024},
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
@@ -173,4 +173,28 @@ func TestScanVideoFolder(t *testing.T) {
 			t.Errorf("scanVideoFolder() expected error for missing directory, got nil")
 		}
 	})
+}
+
+func TestTotalSize(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []VideoFile
+		want  int64
+	}{
+		{name: "empty", files: nil, want: 0},
+		{name: "single file", files: []VideoFile{{Name: "a.mp4", Size: 1024}}, want: 1024},
+		{name: "multiple files", files: []VideoFile{
+			{Name: "a.mp4", Size: 2048},
+			{Name: "b.mkv", Size: 1024},
+			{Name: "c.mov", Size: 100},
+		}, want: 3172},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := totalSize(tt.files); got != tt.want {
+				t.Errorf("totalSize() = %d, want %d", got, tt.want)
+			}
+		})
+	}
 }
