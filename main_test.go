@@ -173,6 +173,66 @@ func TestScanVideoFolder(t *testing.T) {
 			t.Errorf("scanVideoFolder() expected error for missing directory, got nil")
 		}
 	})
+
+	t.Run("unreadable root directory returns error", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("running as root; chmod 0000 does not restrict access")
+		}
+		unreadableRoot := t.TempDir()
+		if err := os.Chmod(unreadableRoot, 0o000); err != nil {
+			t.Fatalf("failed to chmod root dir: %v", err)
+		}
+		t.Cleanup(func() {
+			_ = os.Chmod(unreadableRoot, 0o755)
+		})
+
+		_, err := scanVideoFolder(unreadableRoot, 0)
+		if err == nil {
+			t.Errorf("scanVideoFolder() expected error for unreadable root directory, got nil")
+		}
+	})
+
+	t.Run("skips unreadable subfolder and keeps going", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("running as root; chmod 0000 does not restrict access")
+		}
+		root := t.TempDir()
+		lockedDir := filepath.Join(root, "locked")
+		readableDir := filepath.Join(root, "readable")
+		if err := os.Mkdir(lockedDir, 0o755); err != nil {
+			t.Fatalf("failed to create locked dir: %v", err)
+		}
+		if err := os.Mkdir(readableDir, 0o755); err != nil {
+			t.Fatalf("failed to create readable dir: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(lockedDir, "secret.mp4"), make([]byte, 1024), 0o644); err != nil {
+			t.Fatalf("failed to create locked video: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(readableDir, "visible.mp4"), make([]byte, 2048), 0o644); err != nil {
+			t.Fatalf("failed to create readable video: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "root.mkv"), make([]byte, 512), 0o644); err != nil {
+			t.Fatalf("failed to create root video: %v", err)
+		}
+		if err := os.Chmod(lockedDir, 0o000); err != nil {
+			t.Fatalf("failed to chmod locked dir: %v", err)
+		}
+		t.Cleanup(func() {
+			_ = os.Chmod(lockedDir, 0o755)
+		})
+
+		got, err := scanVideoFolder(root, 0)
+		if err != nil {
+			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
+		}
+		want := []VideoFile{
+			{Name: filepath.Join("readable", "visible.mp4"), Size: 2048},
+			{Name: "root.mkv", Size: 512},
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
+		}
+	})
 }
 
 func TestTotalSize(t *testing.T) {

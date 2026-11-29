@@ -127,8 +127,13 @@ func scanVideoFolder(folder string, minimumSize int64) ([]VideoFile, error) {
 	var files []VideoFile
 	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-
-			return err
+			if path == folder {
+				return err
+			}
+			if d != nil && d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if d.IsDir() {
 			return nil
@@ -146,7 +151,6 @@ func scanVideoFolder(folder string, minimumSize int64) ([]VideoFile, error) {
 		}
 		relPath, err := filepath.Rel(folder, path)
 		if err != nil {
-
 			return err
 		}
 		files = append(files, VideoFile{
