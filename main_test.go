@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
 
 func TestYearParsing(t *testing.T) {
 	yearTests := []struct {
@@ -25,21 +30,50 @@ func TestYearParsing(t *testing.T) {
 
 func TestNewMovie(t *testing.T) {
 	movieTests := []struct {
-		title string
-		year  string
-		path  string
+		name    string
+		title   string
+		year    string
+		path    string
+		wantErr bool
 	}{
-		{"", "2010", "inception.mkv"},
-		{"South Park", "nineteen ninety-nine", "south_park.mp4"},
-		{"The Matrix", "1999", "the_matrix.txt"},
-		{"Interstellar", "2014", "interstellar.avi"},
+		{"empty title", "", "2010", "inception.mkv", true},
+		{"bad year", "South Park", "nineteen ninety-nine", "south_park.mp4", true},
+		{"not a video", "The Matrix", "1999", "the_matrix.txt", true},
+		{"formatted correctly", "Interstellar", "2014", "interstellar.avi", false},
 	}
 
 	for _, tt := range movieTests {
-		t.Run(tt.title, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			_, err := NewMovie(tt.title, tt.year, tt.path)
-			if err != nil {
+			if (err != nil) != tt.wantErr {
 				t.Errorf("newMovie(%q, %q, %q) error = %v", tt.title, tt.year, tt.path, err)
+			}
+		})
+	}
+}
+func TestSizeFormat(t *testing.T) {
+	tests := []struct {
+		name  string
+		bytes int64
+		want  string
+	}{
+		{name: "zero", bytes: 0, want: "0 B"},
+		{name: "single byte", bytes: 1, want: "1 B"},
+		{name: "close to 1 KB", bytes: 1023, want: "1023 B"},
+		{name: "1 KB exact", bytes: 1024, want: "1.0 KB"},
+		{name: "fractional KB", bytes: 1536, want: "1.5 KB"},
+		{name: "rounding up", bytes: 1588, want: "1.6 KB"},
+		{name: "rounding down", bytes: 1572, want: "1.5 KB"},
+		{name: "1 MB", bytes: 1048576, want: "1.0 MB"},
+		{name: "fractional MB", bytes: 1572864, want: "1.5 MB"},
+		{name: "1 GB", bytes: 1073741824, want: "1.0 GB"},
+		{name: "1 TB", bytes: 1099511627776, want: "1.0 TB"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := humanSize(tt.bytes)
+			if got != tt.want {
+				t.Errorf("humanSize(%d) = %q, want %q", tt.bytes, got, tt.want)
 			}
 		})
 	}
@@ -71,4 +105,72 @@ func TestMonitor(t *testing.T) {
 	if !movie.Monitored {
 		t.Errorf("Monitor() failed, expected Monitored to be true")
 	}
+}
+
+func TestScanVideoFolder(t *testing.T) {
+	dir := t.TempDir()
+	nestedDir := filepath.Join(dir, "nested")
+	if err := os.Mkdir(nestedDir, 0o755); err != nil {
+		t.Fatalf("failed to create nested dir: %v", err)
+	}
+
+	testFiles := map[string]int{
+		filepath.Join(dir, "movie.mp4"):      2048,
+		filepath.Join(dir, "small.mkv"):      100,
+		filepath.Join(dir, "notes.txt"):      2048,
+		filepath.Join(nestedDir, "clip.MOV"): 1024,
+	}
+	for path, size := range testFiles {
+		if err := os.WriteFile(path, make([]byte, size), 0o644); err != nil {
+			t.Fatalf("failed to create test file %q: %v", path, err)
+		}
+	}
+
+	t.Run("all videos including nested", func(t *testing.T) {
+		got, err := scanVideoFolder(dir, 0)
+		if err != nil {
+			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
+		}
+		want := []FileInfo{
+			{Name: "movie.mp4", Size: "2.0 KB"},
+			{Name: "clip.MOV", Size: "1.0 KB"},
+			{Name: "small.mkv", Size: "100 B"},
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("filters files below minimum size", func(t *testing.T) {
+		got, err := scanVideoFolder(dir, 1024)
+		if err != nil {
+			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
+		}
+		want := []FileInfo{
+			{Name: "movie.mp4", Size: "2.0 KB"},
+			{Name: "clip.MOV", Size: "1.0 KB"},
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("empty directory", func(t *testing.T) {
+		emptyDir := t.TempDir()
+		got, err := scanVideoFolder(emptyDir, 0)
+		if err != nil {
+			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
+		}
+		if len(got) != 0 {
+			t.Errorf("scanVideoFolder() = %+v, want empty slice", got)
+		}
+	})
+
+	t.Run("non-existent directory", func(t *testing.T) {
+		missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+		_, err := scanVideoFolder(missingDir, 0)
+		if err == nil {
+			t.Errorf("scanVideoFolder() expected error for missing directory, got nil")
+		}
+	})
 }

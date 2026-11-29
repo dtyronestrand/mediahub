@@ -2,7 +2,10 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,6 +18,11 @@ type Movie struct {
 	Monitored bool
 }
 
+type FileInfo struct {
+	Name string
+	Size string
+}
+
 var videoExtensions = map[string]struct{}{
 	"mp4": {},
 	"mkv": {},
@@ -24,16 +32,26 @@ var videoExtensions = map[string]struct{}{
 }
 
 func main() {
+	fmt.Println("MediaHub is running...")
+	var minimumSize int64
+	flag.Int64Var(&minimumSize, "m", 0, "Minimum file size in bytes to consider as a video")
+	flag.Parse()
 
-	movie := Movie{
-		Title: "Serial Mom",
-		Year:  1994,
-		Path:  "/path/to/serial_mom.mp4",
+	if len(os.Args) < 2 {
+		fmt.Fprintf(os.Stderr, "Usage: %s <video_folder>\n", os.Args[0])
+		os.Exit(1)
 	}
-	movies := []*Movie{
-		{Title: "Inception", Year: 2010, Path: "/path/to/inception.mp4", Monitored: true},
-		{Title: "The Matrix", Year: 1999, Path: "/path/to/the_matrix.mkv", Monitored: false},
-		{Title: "Interstellar", Year: 2014, Path: "/path/to/interstellar.avi", Monitored: true},
+
+	videoFolder := os.Args[1]
+	files, err := scanVideoFolder(videoFolder, minimumSize)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error scanning video folder: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Found %d video files in %q\n", len(files), videoFolder)
+	for _, file := range files {
+		fmt.Printf("- %s (%s )\n", file.Name, file.Size)
 	}
 
 }
@@ -95,4 +113,48 @@ func monitored(movies []*Movie) []*Movie {
 		}
 	}
 	return result
+}
+
+func scanVideoFolder(folder string, minimumSize int64) ([]FileInfo, error) {
+	var files []FileInfo
+	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error accessing %q: %v\n", path, err)
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error getting info for %q: %v\n", path, err)
+			return err
+		}
+		if info.Size() < minimumSize {
+			return nil
+		}
+		if !isVideo(filepath.Ext(d.Name())) {
+			return nil
+		}
+		files = append(files, FileInfo{
+			Name: d.Name(),
+			Size: humanSize(info.Size()),
+		})
+		return nil
+	})
+
+	return files, err
+}
+
+func humanSize(bytes int64) string {
+	const unit = 1024
+	if bytes < unit {
+		return fmt.Sprintf("%d B", bytes)
+	}
+	div, exp := int64(unit), 0
+	for n := bytes / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
 }
