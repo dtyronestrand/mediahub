@@ -92,6 +92,30 @@ func TestParser(t *testing.T) {
 				// Group:      "ABC",
 			},
 		},
+		{
+			name:  "4K resolution",
+			input: "Interstellar.2014.4K.BluRay.x265-GROUP",
+			want: Release{
+				// Title:      "Interstellar",
+				// Year:       2014,
+				Resolution: "2160p",
+				// Source:     "BluRay",
+				// Codec:      "x265",
+				// Group:      "GROUP",
+			},
+		},
+		{
+			name:  "UHD resolution without 2160p",
+			input: "Mad.Max.Fury.Road.2015.UHD.BluRay.HEVC-TEAM",
+			want: Release{
+				// Title:      "Mad Max Fury Road",
+				// Year:       2015,
+				Resolution: "2160p",
+				// Source:     "BluRay",
+				// Codec:      "HEVC",
+				// Group:      "TEAM",
+			},
+		},
 	}
 
 	for _, tt := range tests {
