@@ -116,6 +116,18 @@ func TestParser(t *testing.T) {
 				// Group:      "TEAM",
 			},
 		},
+		{
+			name:  "resolution in brackets",
+			input: "The.Dark.Knight.2008.[1080p].BluRay.x264-GROUP",
+			want: Release{
+				// Title:      "The Dark Knight",
+				// Year:       2008,
+				Resolution: "1080p",
+				// Source:     "BluRay",
+				// Codec:      "x264",
+				// Group:      "GROUP",
+			},
+		},
 	}
 
 	for _, tt := range tests {
