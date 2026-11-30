@@ -13,7 +13,7 @@ func TestParser(t *testing.T) {
 			input: "The.Matrix.1999.1080p.BluRay.x264-GROUP",
 			want: Release{
 				// Title:      "The Matrix",
-				// Year:       1999,
+				Year:       1999,
 				Resolution: "1080p",
 				// Source:     "BluRay",
 				// Codec:      "x264",
@@ -25,7 +25,7 @@ func TestParser(t *testing.T) {
 			input: "Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.x265-FLUX",
 			want: Release{
 				// Title:      "Dune Part Two",
-				// Year:       2024,
+				Year:       2024,
 				Resolution: "2160p",
 				// Source:     "WEB-DL",
 				// Codec:      "x265",
@@ -37,7 +37,7 @@ func TestParser(t *testing.T) {
 			input: "Blade.Runner.2049.2017.1080p.BluRay.x264-SPARKS",
 			want: Release{
 				// Title:      "Blade Runner 2049",
-				// Year:       2017,
+				Year:       2017,
 				Resolution: "1080p",
 				// Source:     "BluRay",
 				// Codec:      "x264",
@@ -49,7 +49,7 @@ func TestParser(t *testing.T) {
 			input: "dune.2021.720p.bluray.x264-grp",
 			want: Release{
 				// Title:      "dune",
-				// Year:       2021,
+				Year:       2021,
 				Resolution: "720p",
 				// Source:     "BluRay",
 				// Codec:      "x264",
@@ -61,7 +61,7 @@ func TestParser(t *testing.T) {
 			input: "Spirited Away 2001 1080p BluRay x265",
 			want: Release{
 				// Title:      "Spirited Away",
-				// Year:       2001,
+				Year:       2001,
 				Resolution: "1080p",
 				// Source:     "BluRay",
 				// Codec:      "x265",
@@ -73,7 +73,7 @@ func TestParser(t *testing.T) {
 			input: "Inception_2010_720p_WEB-DL_h.264-TEAM",
 			want: Release{
 				// Title:      "Inception",
-				// Year:       2010,
+				Year:       2010,
 				Resolution: "720p",
 				// Source:     "WEB-DL",
 				// Codec:      "H.264",
@@ -85,7 +85,7 @@ func TestParser(t *testing.T) {
 			input: "2001.A.Space.Odyssey.1968.2160p.UHD.BluRay.REMUX.HEVC-ABC",
 			want: Release{
 				// Title:      "2001 A Space Odyssey",
-				// Year:       1968,
+				Year:       1968,
 				Resolution: "2160p",
 				// Source:     "BluRay",
 				// Codec:      "HEVC",
@@ -97,7 +97,7 @@ func TestParser(t *testing.T) {
 			input: "Interstellar.2014.4K.BluRay.x265-GROUP",
 			want: Release{
 				// Title:      "Interstellar",
-				// Year:       2014,
+				Year:       2014,
 				Resolution: "2160p",
 				// Source:     "BluRay",
 				// Codec:      "x265",
@@ -109,7 +109,7 @@ func TestParser(t *testing.T) {
 			input: "Mad.Max.Fury.Road.2015.UHD.BluRay.HEVC-TEAM",
 			want: Release{
 				// Title:      "Mad Max Fury Road",
-				// Year:       2015,
+				Year:       2015,
 				Resolution: "2160p",
 				// Source:     "BluRay",
 				// Codec:      "HEVC",
@@ -121,11 +121,47 @@ func TestParser(t *testing.T) {
 			input: "The.Dark.Knight.2008.[1080p].BluRay.x264-GROUP",
 			want: Release{
 				// Title:      "The Dark Knight",
-				// Year:       2008,
+				Year:       2008,
 				Resolution: "1080p",
 				// Source:     "BluRay",
 				// Codec:      "x264",
 				// Group:      "GROUP",
+			},
+		},
+		{
+			name:  "title is only a year",
+			input: "1917.2019.1080p.BluRay.x264-GRP",
+			want: Release{
+				// Title:      "1917",
+				Year:       2019,
+				Resolution: "1080p",
+				// Source:     "BluRay",
+				// Codec:      "x264",
+				// Group:      "GRP",
+			},
+		},
+		{
+			name:  "parser output with parentheses and brackets",
+			input: "Movie (2020) [1080p]",
+			want: Release{
+				// Title:      "Movie",
+				Year:       2020,
+				Resolution: "1080p",
+				// Source:     "",
+				// Codec:      "",
+				// Group:      "",
+			},
+		},
+		{
+			name:  "no year",
+			input: "Some.Documentary.1080p.WEB-DL-GRP",
+			want: Release{
+				// Title:      "Some Documentary",
+				Year:       0,
+				Resolution: "1080p",
+				// Source:     "WEB-DL",
+				// Codec:      "",
+				// Group:      "GRP",
 			},
 		},
 	}
