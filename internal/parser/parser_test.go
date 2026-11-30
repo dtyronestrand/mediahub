@@ -1,0 +1,98 @@
+package parser
+
+import "testing"
+
+func TestParser(t *testing.T){
+	tests := []struct {
+		name string
+		input string
+		want Release
+	}{
+		{
+			name: "standard format",
+			input: "The.Matrix.1999.1080p.BluRay.x264-GROUP",
+			want: Release {
+				Title: "The Matrix",
+				Year: "1999",
+				Resolution: "1080p",
+				Source: "BluRay",
+				Codec: "x264",
+				Group: "GROUP",
+			},
+		},
+		{
+			name: "extra tokens",
+			input: "Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.x265-FLUX",
+			want: Release {
+				Title: "Dune Part Two",
+				Year: "2024",
+				Resolution: "2160p",
+				Source: "WEB-DL",
+				Codec: "x265",
+				Group: "FLUX",
+			},
+		},
+		{
+			name: "year in title",
+			input: "Blade.Runner.2049.2017.1080p.BluRay.x264-SPARKS",
+			want: Release {
+				Title: "Blade Runner 2049",
+				Year: "2017",
+				Resolution: "1080p",
+				Source: "BluRay",
+				Codec: "x264",
+				Group: "SPARKS",
+			},
+		},
+		{
+			name: "lowercase",
+			input: "dune.2021.720p.bluray.x264-grp",
+			want: Release {
+				Title: "Dune",
+				Year: "2021",
+				Resolution: "720p",
+				Source: "BluRay",
+				Codec: "x264",
+				Group: "GRP",
+			},
+		},
+		{
+			name: "spaces as separators and no group",
+			input: "Spirited Away 2001 1080p BluRay x265",
+			want: Release {
+				Title: "Spirited Away",
+				Year: "2001",
+				Resolution: "1080p",
+				Source: "BluRay",
+				Codec: "x265",
+				Group: "",
+			},
+		},
+		{
+			name: "underscores as separators and h.264 with dot",
+			input: "Inception_2010_720p_WEB-DL_h.264-TEAM",
+			want: Release {
+				Title: "Inception",
+				Year: "2010",
+				Resolution: "720p",
+				Source: "WEB-DL",
+				Codec: "h.264",
+				Group: "TEAM",
+			},
+		},
+		{
+			name: "title starts with year and UHD and 2160p in string",
+			input: "2001.A.Space.Odyssey.1968.2160p.UHD.BluRay.REMUX.HEVC-ABC",
+			want: Release {
+				Title: "2001 A Space Odyssey",
+				Year: "1968",
+				Resolution: "2160p",
+				Source: "BluRay",
+				Codec: "HEVC",
+				Group: "ABC",
+			},
+		},
+	}
+		}
+	}
+}
