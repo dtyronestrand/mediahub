@@ -1,5 +1,10 @@
 package parser
 
+import (
+	"regexp"
+	"strings"
+)
+
 type Release struct {
 	Title      string
 	Year       int
@@ -9,8 +14,12 @@ type Release struct {
 	Group      string
 }
 
+var resRegex = regexp.MustCompile(`(?i)(?:^|[._\s])(\d+p)(?:$|[._\s-])`)
+
 func ParseRelease(name string) Release {
-	// Implementation of the parsing logic goes here.
-	// This is a placeholder for the actual parsing code.
-	return Release{}
+	var rel Release
+	if match := resRegex.FindStringSubmatch(name); len(match) > 1 {
+		rel.Resolution = strings.ToLower(match[1])
+	}
+	return rel
 }
