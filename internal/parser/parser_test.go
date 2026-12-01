@@ -164,6 +164,18 @@ func TestParser(t *testing.T) {
 				// Group:      "GRP",
 			},
 		},
+		{
+			name:  "WEB-Rip hyphenated source",
+			input: "The.Social.Network.2010.1080p.WEB-Rip.x264-GRP",
+			want: Release{
+				// Title:      "The Social Network",
+				Year:       2010,
+				Resolution: "1080p",
+				Source:     "WEBRip",
+				Codec:      "H.264",
+				// Group:      "GRP",
+			},
+		},
 	}
 
 	for _, tt := range tests {
