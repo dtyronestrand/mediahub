@@ -2,6 +2,7 @@ package parser
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -39,32 +40,58 @@ var sourceAliases = map[string]string{
 	"web-rip": "WEBRip",
 	"dvdrip":  "DVD",
 	"dvd":     "DVD",
+	"hdtv":    "HDTV",
 }
-var resRegex = regexp.MustCompile(`(?i)(?:^|[\[._\s])(\d+p|4k|uhd)(?:$|[._\s\]-])`)
-var yearRegex = regexp.MustCompile(`.*[._\s(\[]((?:19|20)\d{2})(?:$|[._\s)\]-])`)
-var sourceRegex = regexp.MustCompile(`(?i)(?:^|[._\s(\[])(blu-ray|bluray|bdrip|brrip|web-dl|web\.dl|webdl|web-rip|webrip|web|dvdrip|dvd)(?:$|[._\s)\]-])`)
-var codecRegex = regexp.MustCompile(`(?i)(?:^|[._\s(\[])(h264|h\.264|x264|avc|h265|h\.265|x265|hevc|av1)(?:$|[._\s)\]-])`)
+
+const before = `(?:^|[._\s(\[])`
+const after = `(?:$|[._\s)\]-])`
+
+var resRegex = regexp.MustCompile(`(?i)` + before + `(\d+p|4k|uhd)` + after)
+var yearRegex = regexp.MustCompile(`.*[._\s(\[]((?:19|20)\d{2})` + after)
+var sourceRegex = aliasRegex(sourceAliases)
+var codecRegex = aliasRegex(codecAliases)
 
 func ParseRelease(name string) Release {
 	var rel Release
-	if matchRes := resRegex.FindStringSubmatch(name); len(matchRes) > 1 {
-		res := strings.ToLower(matchRes[1])
+	meta := name
+
+	if loc := yearRegex.FindStringSubmatchIndex(name); len(loc) > 3 {
+		yearStr := name[loc[2]:loc[3]]
+		if year, err := strconv.Atoi(yearStr); err == nil {
+			rel.Year = year
+		}
+		meta = name[loc[3]:]
+	}
+
+	if loc := resRegex.FindStringSubmatchIndex(meta); len(loc) > 3 {
+		res := strings.ToLower(meta[loc[2]:loc[3]])
 		switch res {
 		case "4k", "uhd":
 			res = "2160p"
 		}
 		rel.Resolution = res
-	}
-	if matchYear := yearRegex.FindStringSubmatch(name); len(matchYear) > 1 {
-		if year, err := strconv.Atoi(matchYear[1]); err == nil {
-			rel.Year = year
+
+		if rel.Year == 0 {
+			meta = meta[loc[3]:]
 		}
 	}
-	if matchSource := sourceRegex.FindStringSubmatch(name); len(matchSource) > 1 {
+
+	if matchSource := sourceRegex.FindStringSubmatch(meta); len(matchSource) > 1 {
 		rel.Source = sourceAliases[strings.ToLower(matchSource[1])]
 	}
-	if matchCodec := codecRegex.FindStringSubmatch(name); len(matchCodec) > 1 {
+	if matchCodec := codecRegex.FindStringSubmatch(meta); len(matchCodec) > 1 {
 		rel.Codec = codecAliases[strings.ToLower(matchCodec[1])]
 	}
 	return rel
+}
+
+func aliasRegex(aliases map[string]string) *regexp.Regexp {
+	var patterns []string
+	for alias := range aliases {
+		patterns = append(patterns, regexp.QuoteMeta(alias))
+	}
+	slices.SortFunc(patterns, func(a, b string) int {
+		return len(b) - len(a)
+	})
+	return regexp.MustCompile(`(?i)` + before + `(` + strings.Join(patterns, "|") + `)` + after)
 }

@@ -176,6 +176,18 @@ func TestParser(t *testing.T) {
 				// Group:      "GRP",
 			},
 		},
+		{
+			name:  "source word in title",
+			input: "Charlotte's.Web.2006.1080p.BluRay.x264-GRP",
+			want: Release{
+				// Title:      "Charlotte's Web",
+				Year:       2006,
+				Resolution: "1080p",
+				Source:     "BluRay",
+				Codec:      "H.264",
+				// Group:      "GRP",
+			},
+		},
 	}
 
 	for _, tt := range tests {
