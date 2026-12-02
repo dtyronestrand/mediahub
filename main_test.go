@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/dtyronestrand/mediahub/internal/parser"
 )
 
 func TestYearParsing(t *testing.T) {
@@ -111,9 +113,9 @@ func TestScanVideoFolder(t *testing.T) {
 			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
 		}
 		want := []VideoFile{
-			{Name: "movie.mp4", Size: 2048},
-			{Name: filepath.Join("nested", "clip.MOV"), Size: 1024},
-			{Name: "small.mkv", Size: 100},
+			{Name: "movie.mp4", Size: 2048, Release: parser.Release{Title: "movie"}},
+			{Name: filepath.Join("nested", "clip.MOV"), Size: 1024, Release: parser.Release{Title: "clip"}},
+			{Name: "small.mkv", Size: 100, Release: parser.Release{Title: "small"}},
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
@@ -126,8 +128,42 @@ func TestScanVideoFolder(t *testing.T) {
 			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
 		}
 		want := []VideoFile{
-			{Name: "movie.mp4", Size: 2048},
-			{Name: filepath.Join("nested", "clip.MOV"), Size: 1024},
+			{Name: "movie.mp4", Size: 2048, Release: parser.Release{Title: "movie"}},
+			{Name: filepath.Join("nested", "clip.MOV"), Size: 1024, Release: parser.Release{Title: "clip"}},
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("parses release fields from filenames", func(t *testing.T) {
+		releaseDir := t.TempDir()
+		subDir := filepath.Join(releaseDir, "movies")
+		if err := os.Mkdir(subDir, 0o755); err != nil {
+			t.Fatalf("failed to create subdir: %v", err)
+		}
+		filePath := filepath.Join(subDir, "The.Matrix.1999.1080p.BluRay.x264-GROUP.mkv")
+		if err := os.WriteFile(filePath, make([]byte, 4096), 0o644); err != nil {
+			t.Fatalf("failed to create test file: %v", err)
+		}
+
+		got, err := scanVideoFolder(releaseDir, 0)
+		if err != nil {
+			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
+		}
+		want := []VideoFile{
+			{
+				Name: filepath.Join("movies", "The.Matrix.1999.1080p.BluRay.x264-GROUP.mkv"),
+				Size: 4096,
+				Release: parser.Release{
+					Title:      "The Matrix",
+					Year:       1999,
+					Resolution: "1080p",
+					Source:     "BluRay",
+					Codec:      "H.264",
+					Group:      "GROUP",
+				},
+			},
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
@@ -205,8 +241,8 @@ func TestScanVideoFolder(t *testing.T) {
 			t.Fatalf("scanVideoFolder() unexpected error: %v", err)
 		}
 		want := []VideoFile{
-			{Name: filepath.Join("readable", "visible.mp4"), Size: 2048},
-			{Name: "root.mkv", Size: 512},
+			{Name: filepath.Join("readable", "visible.mp4"), Size: 2048, Release: parser.Release{Title: "visible"}},
+			{Name: "root.mkv", Size: 512, Release: parser.Release{Title: "root"}},
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)

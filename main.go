@@ -20,8 +20,9 @@ type Movie struct {
 }
 
 type VideoFile struct {
-	Name string
-	Size int64
+	Name    string
+	Size    int64
+	Release parser.Release
 }
 
 func main() {
@@ -50,10 +51,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Printf("Found %d video files in %q\n Total size: %s\n", len(files), videoFolder, humanSize(totalSize(files)))
+	fmt.Printf("Found %d video files in %q\nTotal size: %s\n", len(files), videoFolder, humanSize(totalSize(files)))
 	for _, file := range files {
-
-		fmt.Printf("- %s (%s )\n", file.Name, humanSize(file.Size))
+		fmt.Printf("\n- %s (%s)\n", file.Name, humanSize(file.Size))
+		printRelease(file.Release)
 	}
 
 }
@@ -162,8 +163,9 @@ func scanVideoFolder(folder string, minimumSize int64) ([]VideoFile, error) {
 			return err
 		}
 		files = append(files, VideoFile{
-			Name: relPath,
-			Size: info.Size(),
+			Name:    relPath,
+			Size:    info.Size(),
+			Release: parser.ParseRelease(d.Name()),
 		})
 		return nil
 	})
