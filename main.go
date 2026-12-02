@@ -53,7 +53,7 @@ func main() {
 			os.Exit(1)
 		}
 		for _, movie := range movies {
-			fmt.Printf("- %d %s (%s)\n", movie.Id, movie.Title, movie.ReleaseDate)
+			fmt.Printf("- %d %s (%s)\n", movie.ID, movie.Title, movie.ReleaseDate)
 		}
 		return
 	}

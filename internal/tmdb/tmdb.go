@@ -9,13 +9,13 @@ import (
 )
 
 type Client struct {
-	apikey     string
+	apiKey     string
 	baseURL    string
 	httpClient *http.Client
 }
 
 type Movie struct {
-	Id          int    `json:"id"`
+	ID          int    `json:"id"`
 	Title       string `json:"title"`
 	ReleaseDate string `json:"release_date"`
 }
@@ -33,14 +33,14 @@ func (c *Client) SearchMovies(searchTerm string) ([]Movie, error) {
 
 	request, err := http.NewRequest(http.MethodGet, searchURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("search request failed: %w", err)
+		return nil, fmt.Errorf("building search request failed: %w", err)
 	}
-	request.Header.Set("Authorization", "Bearer "+c.apikey)
+	request.Header.Set("Authorization", "Bearer "+c.apiKey)
 	request.Header.Set("Accept", "application/json")
 
 	response, err := c.httpClient.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("search request failed: %w", err)
+		return nil, fmt.Errorf("sending search request failed: %w", err)
 	}
 	defer response.Body.Close()
 
@@ -50,15 +50,15 @@ func (c *Client) SearchMovies(searchTerm string) ([]Movie, error) {
 
 	var searchResponse MovieSearchResponse
 	if err := json.NewDecoder(response.Body).Decode(&searchResponse); err != nil {
-		return nil, fmt.Errorf("failed to decode search response: %w", err)
+		return nil, fmt.Errorf("searching TMDB: %w", err)
 	}
 
 	return searchResponse.Results, nil
 }
 
-func NewClient(apikey string) *Client {
+func NewClient(apiKey string) *Client {
 	return &Client{
-		apikey:     apikey,
+		apiKey:     apiKey,
 		baseURL:    "https://api.themoviedb.org/3",
 		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}
