@@ -50,7 +50,7 @@ func (c *Client) SearchMovies(searchTerm string) ([]Movie, error) {
 
 	var searchResponse MovieSearchResponse
 	if err := json.NewDecoder(response.Body).Decode(&searchResponse); err != nil {
-		return nil, fmt.Errorf("searching TMDB: %w", err)
+		return nil, fmt.Errorf("decoding search response: %w", err)
 	}
 
 	return searchResponse.Results, nil
