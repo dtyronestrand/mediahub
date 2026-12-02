@@ -16,10 +16,13 @@ func BestMatch(release parser.Release, candidates []tmdb.Movie) (tmdb.Movie, boo
 	}
 
 	for _, candidate := range candidates {
-		candidateYear := candidate.Year()
-		if candidateYear == release.Year {
+		if candidate.Year() == release.Year {
 			return candidate, true
 		}
+	}
+
+	for _, candidate := range candidates {
+		candidateYear := candidate.Year()
 		if candidateYear != 0 && abs(candidateYear-release.Year) <= 1 {
 			return candidate, true
 		}
