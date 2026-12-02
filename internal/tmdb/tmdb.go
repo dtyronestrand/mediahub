@@ -63,3 +63,11 @@ func NewClient(apiKey string) *Client {
 		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}
 }
+
+func (m Movie) Year() int {
+	t, err := time.Parse("2006-01-02", m.ReleaseDate)
+	if err != nil {
+		return 0
+	}
+	return t.Year()
+}
