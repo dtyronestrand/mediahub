@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -47,20 +48,29 @@ const before = `(?:^|[._\s(\[])`
 const after = `(?:$|[._\s)\]-])`
 
 var resRegex = regexp.MustCompile(`(?i)` + before + `(\d+p|4k|uhd)` + after)
+
+// .* is greedy, so it captures the last year like number in the name, skipping years in the title
+// before is not used in the year regex to ensure titles that are only years stay in the title (i.e. 2012)
 var yearRegex = regexp.MustCompile(`.*[._\s(\[]((?:19|20)\d{2})` + after)
 var sourceRegex = aliasRegex(sourceAliases)
 var codecRegex = aliasRegex(codecAliases)
+var groupRegex = regexp.MustCompile(`-([A-Za-z0-9]+)$`)
 
 func ParseRelease(name string) Release {
 	var rel Release
-	meta := name
 
+	if ext := filepath.Ext(name); IsVideo(ext) {
+		name = strings.TrimSuffix(name, ext)
+	}
+	titleEnd := len(name)
+	meta := name
 	if loc := yearRegex.FindStringSubmatchIndex(name); len(loc) > 3 {
 		yearStr := name[loc[2]:loc[3]]
 		if year, err := strconv.Atoi(yearStr); err == nil {
 			rel.Year = year
 		}
 		meta = name[loc[3]:]
+		titleEnd = loc[2]
 	}
 
 	if loc := resRegex.FindStringSubmatchIndex(meta); len(loc) > 3 {
@@ -73,16 +83,40 @@ func ParseRelease(name string) Release {
 
 		if rel.Year == 0 {
 			meta = meta[loc[3]:]
+			titleEnd = loc[2]
 		}
 	}
 
-	if matchSource := sourceRegex.FindStringSubmatch(meta); len(matchSource) > 1 {
-		rel.Source = sourceAliases[strings.ToLower(matchSource[1])]
+	sourceEnd := 0
+	if loc := sourceRegex.FindStringSubmatchIndex(meta); len(loc) > 3 {
+		rel.Source = sourceAliases[strings.ToLower(meta[loc[2]:loc[3]])]
+		sourceEnd = loc[3]
 	}
+
 	if matchCodec := codecRegex.FindStringSubmatch(meta); len(matchCodec) > 1 {
 		rel.Codec = codecAliases[strings.ToLower(matchCodec[1])]
 	}
+
+	if loc := groupRegex.FindStringSubmatchIndex(meta); len(loc) > 3 && loc[0] >= sourceEnd {
+		rel.Group = meta[loc[2]:loc[3]]
+	}
+
+	rel.Title = formatTitle(name[:titleEnd])
 	return rel
+}
+
+var videoExtensions = map[string]struct{}{
+	"mp4": {},
+	"mkv": {},
+	"avi": {},
+	"mov": {},
+	"flv": {},
+}
+
+func IsVideo(ext string) bool {
+	ext = strings.ToLower(strings.TrimPrefix(ext, "."))
+	_, ok := videoExtensions[ext]
+	return ok
 }
 
 func aliasRegex(aliases map[string]string) *regexp.Regexp {
@@ -94,4 +128,11 @@ func aliasRegex(aliases map[string]string) *regexp.Regexp {
 		return len(b) - len(a)
 	})
 	return regexp.MustCompile(`(?i)` + before + `(` + strings.Join(patterns, "|") + `)` + after)
+}
+
+func formatTitle(title string) string {
+	title = strings.TrimRight(title, "._([-")
+	replacer := strings.NewReplacer(".", " ", "_", " ")
+	title = strings.Join(strings.Fields(replacer.Replace(title)), " ")
+	return title
 }

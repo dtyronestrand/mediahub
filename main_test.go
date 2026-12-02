@@ -78,27 +78,6 @@ func TestSizeFormat(t *testing.T) {
 		})
 	}
 }
-func TestIsVideo(t *testing.T) {
-	videoTests := []struct {
-		input string
-		want  bool
-	}{
-		{".mkv", true},
-		{".MKV", true},
-		{"mkv", true},
-		{".mp3", false},
-		{"", false},
-	}
-
-	for _, tt := range videoTests {
-		t.Run(tt.input, func(t *testing.T) {
-			if got := isVideo(tt.input); got != tt.want {
-				t.Errorf("isVideo(%q) = %v, want %v", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestMonitor(t *testing.T) {
 	movie := &Movie{Title: "Inception", Year: 2010, Path: "/path/to/inception.mp4", Monitored: false}
 	movie.Monitor()

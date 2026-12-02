@@ -8,7 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
+
+	"github.com/dtyronestrand/mediahub/internal/parser"
 )
 
 type Movie struct {
@@ -21,14 +22,6 @@ type Movie struct {
 type VideoFile struct {
 	Name string
 	Size int64
-}
-
-var videoExtensions = map[string]struct{}{
-	"mp4": {},
-	"mkv": {},
-	"avi": {},
-	"mov": {},
-	"flv": {},
 }
 
 func main() {
@@ -86,7 +79,7 @@ func NewMovie(title, yearStr, path string) (*Movie, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid year: %w", err)
 	}
-	if !isVideo(filepath.Ext(path)) {
+	if !parser.IsVideo(filepath.Ext(path)) {
 		return nil, fmt.Errorf("file %q is not a recognized video format", path)
 	}
 	return &Movie{
@@ -94,12 +87,6 @@ func NewMovie(title, yearStr, path string) (*Movie, error) {
 		Year:  year,
 		Path:  path,
 	}, nil
-}
-func isVideo(ext string) bool {
-
-	ext = strings.ToLower(strings.TrimPrefix(ext, "."))
-	_, ok := videoExtensions[ext]
-	return ok
 }
 
 func parseYear(s string) (int, error) {
@@ -146,7 +133,7 @@ func scanVideoFolder(folder string, minimumSize int64) ([]VideoFile, error) {
 		if info.Size() < minimumSize {
 			return nil
 		}
-		if !isVideo(filepath.Ext(d.Name())) {
+		if !parser.IsVideo(filepath.Ext(d.Name())) {
 			return nil
 		}
 		relPath, err := filepath.Rel(folder, path)
