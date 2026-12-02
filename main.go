@@ -66,7 +66,7 @@ func main() {
 		}
 		bestMatch, ok := identify.BestMatch(release, movies)
 		if !ok {
-			fmt.Fprintf(os.Stderr, "No suitable match found for release: %s\n", identifyMovie)
+			fmt.Fprintf(os.Stderr, "No confident match.\n")
 			os.Exit(1)
 		}
 		fmt.Printf("Parsed: %s (%d)\n", release.Title, release.Year)
