@@ -10,7 +10,7 @@ func BestMatch(release parser.Release, candidates []tmdb.Movie) (tmdb.Movie, boo
 	if len(candidates) == 0 {
 		return tmdb.Movie{}, false
 	}
-
+	//tmdb sorts by relevance, so the first candidate is a good choice may not work for remakes
 	if release.Year == 0 {
 		return candidates[0], true
 	}
