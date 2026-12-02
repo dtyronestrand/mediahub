@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/dtyronestrand/mediahub/internal/identify"
 	"github.com/dtyronestrand/mediahub/internal/parser"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
@@ -30,9 +31,11 @@ func main() {
 	var minimumSize int64
 	var parseName string
 	var searchMovie string
+	var identifyMovie string
 	flag.Int64Var(&minimumSize, "m", 0, "Minimum file size in bytes to consider as a video")
 	flag.StringVar(&parseName, "parse", "", "Parse a release name and print its fields")
 	flag.StringVar(&searchMovie, "search", "", "Search for a movie title using TMDB API")
+	flag.StringVar(&identifyMovie, "identify", "", "Identify a movie from a release name using TMDB API")
 	flag.Parse()
 
 	if parseName != "" {
@@ -40,12 +43,7 @@ func main() {
 		return
 	}
 	if searchMovie != "" {
-		token := os.Getenv("TMDB_TOKEN")
-		if token == "" {
-			fmt.Fprintln(os.Stderr, "TMDB_TOKEN environment variable is not set")
-			os.Exit(1)
-
-		}
+		token := getToken()
 		client := tmdb.NewClient(token)
 		movies, err := client.SearchMovies(searchMovie)
 		if err != nil {
@@ -55,6 +53,24 @@ func main() {
 		for _, movie := range movies {
 			fmt.Printf("- %d %s (%s)\n", movie.ID, movie.Title, movie.ReleaseDate)
 		}
+		return
+	}
+	if identifyMovie != "" {
+		token := getToken()
+		client := tmdb.NewClient(token)
+		release := parser.ParseRelease(identifyMovie)
+		movies, err := client.SearchMovies(release.Title)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error searching for movies: %v\n", err)
+			os.Exit(1)
+		}
+		bestMatch, ok := identify.BestMatch(release, movies)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "No suitable match found for release: %s\n", identifyMovie)
+			os.Exit(1)
+		}
+		fmt.Printf("Parsed: %s (%d)\n", release.Title, release.Year)
+		fmt.Printf("Matched: %s (%s) [TMDB %d]\n", bestMatch.Title, bestMatch.ReleaseDate, bestMatch.ID)
 		return
 	}
 	if flag.NArg() != 1 {
@@ -205,4 +221,13 @@ func humanSize(bytes int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
+}
+
+func getToken() string {
+	token := os.Getenv("TMDB_TOKEN")
+	if token == "" {
+		fmt.Fprintln(os.Stderr, "TMDB_TOKEN environment variable is not set")
+		os.Exit(1)
+	}
+	return token
 }

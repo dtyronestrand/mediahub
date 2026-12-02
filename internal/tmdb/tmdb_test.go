@@ -103,3 +103,26 @@ func TestSearchMoviesSendsCorrectRequest(t *testing.T) {
 		t.Errorf("Expected Authorization header %q, got %q", "Bearer test_token", gotAuth)
 	}
 }
+
+func TestMovieYear(t *testing.T) {
+	tests := []struct {
+		name        string
+		releaseDate string
+		want        int
+	}{
+		{name: "valid date", releaseDate: "2021-10-22", want: 2021},
+		{name: "empty date", releaseDate: "", want: 0},
+		{name: "year only", releaseDate: "2021", want: 0},
+		{name: "malformed date", releaseDate: "not-a-date", want: 0},
+		{name: "invalid calendar date", releaseDate: "2021-13-45", want: 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := Movie{ReleaseDate: tt.releaseDate}
+			if got := m.Year(); got != tt.want {
+				t.Errorf("Movie{ReleaseDate: %q}.Year() = %d, want %d", tt.releaseDate, got, tt.want)
+			}
+		})
+	}
+}

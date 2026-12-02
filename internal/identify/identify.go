@@ -6,6 +6,7 @@ import (
 )
 
 func BestMatch(release parser.Release, candidates []tmdb.Movie) (tmdb.Movie, bool) {
+
 	if len(candidates) == 0 {
 		return tmdb.Movie{}, false
 	}
@@ -15,10 +16,21 @@ func BestMatch(release parser.Release, candidates []tmdb.Movie) (tmdb.Movie, boo
 	}
 
 	for _, candidate := range candidates {
-		if candidate.Year() == release.Year || candidate.Year() == release.Year-1 || candidate.Year() == release.Year+1 {
+		candidateYear := candidate.Year()
+		if candidateYear == release.Year {
+			return candidate, true
+		}
+		if candidateYear != 0 && abs(candidateYear-release.Year) <= 1 {
 			return candidate, true
 		}
 	}
 
 	return tmdb.Movie{}, false
+}
+
+func abs(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
 }
