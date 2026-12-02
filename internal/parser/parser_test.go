@@ -248,6 +248,15 @@ func TestParser(t *testing.T) {
 				Group:      "SPARKS",
 			},
 		},
+		{
+			name:  "dash separated title year and resolution",
+			input: "The Movie - 2020 - 1080p",
+			want: Release{
+				Title:      "The Movie",
+				Year:       2020,
+				Resolution: "1080p",
+			},
+		},
 	}
 
 	for _, tt := range tests {

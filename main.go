@@ -26,11 +26,19 @@ type VideoFile struct {
 
 func main() {
 	var minimumSize int64
+	var parseName string
 	flag.Int64Var(&minimumSize, "m", 0, "Minimum file size in bytes to consider as a video")
+	flag.StringVar(&parseName, "parse", "", "Parse a release name and print its fields")
 	flag.Parse()
+
+	if parseName != "" {
+		printRelease(parser.ParseRelease(parseName))
+		return
+	}
 
 	if flag.NArg() != 1 {
 		fmt.Fprintf(os.Stderr, "Usage: %s [-m <min_size>] <video_folder>\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "       %s -parse <release_name>\n", os.Args[0])
 		flag.PrintDefaults()
 		os.Exit(1)
 	}
@@ -48,6 +56,19 @@ func main() {
 		fmt.Printf("- %s (%s )\n", file.Name, humanSize(file.Size))
 	}
 
+}
+
+func printRelease(rel parser.Release) {
+	year := ""
+	if rel.Year != 0 {
+		year = strconv.Itoa(rel.Year)
+	}
+	fmt.Printf("Title:      %s\n", rel.Title)
+	fmt.Printf("Year:       %s\n", year)
+	fmt.Printf("Resolution: %s\n", rel.Resolution)
+	fmt.Printf("Source:     %s\n", rel.Source)
+	fmt.Printf("Codec:      %s\n", rel.Codec)
+	fmt.Printf("Group:      %s\n", rel.Group)
 }
 func totalSize(files []VideoFile) int64 {
 	var total int64

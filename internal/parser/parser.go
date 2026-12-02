@@ -59,50 +59,87 @@ var groupRegex = regexp.MustCompile(`-([A-Za-z0-9]+)$`)
 func ParseRelease(name string) Release {
 	var rel Release
 
-	if ext := filepath.Ext(name); IsVideo(ext) {
-		name = strings.TrimSuffix(name, ext)
-	}
+	name = stripVideoExt(name)
 	titleEnd := len(name)
 	meta := name
-	if loc := yearRegex.FindStringSubmatchIndex(name); len(loc) > 3 {
-		yearStr := name[loc[2]:loc[3]]
-		if year, err := strconv.Atoi(yearStr); err == nil {
-			rel.Year = year
-		}
-		meta = name[loc[3]:]
-		titleEnd = loc[2]
+
+	if year, start, end, ok := findYear(name); ok {
+		rel.Year = year
+		titleEnd = start
+		meta = name[end:]
 	}
 
-	if loc := resRegex.FindStringSubmatchIndex(meta); len(loc) > 3 {
-		res := strings.ToLower(meta[loc[2]:loc[3]])
-		switch res {
-		case "4k", "uhd":
-			res = "2160p"
-		}
+	if res, start, end, ok := findResolution(name); ok {
 		rel.Resolution = res
-
-		if rel.Year == 0 {
-			meta = meta[loc[3]:]
-			titleEnd = loc[2]
+		if start < titleEnd {
+			titleEnd = start
+			meta = name[end:]
 		}
 	}
 
-	sourceEnd := 0
-	if loc := sourceRegex.FindStringSubmatchIndex(meta); len(loc) > 3 {
-		rel.Source = sourceAliases[strings.ToLower(meta[loc[2]:loc[3]])]
-		sourceEnd = loc[3]
-	}
-
-	if matchCodec := codecRegex.FindStringSubmatch(meta); len(matchCodec) > 1 {
-		rel.Codec = codecAliases[strings.ToLower(matchCodec[1])]
-	}
-
-	if loc := groupRegex.FindStringSubmatchIndex(meta); len(loc) > 3 && loc[0] >= sourceEnd {
-		rel.Group = meta[loc[2]:loc[3]]
-	}
-
+	source, sourceEnd := findSource(meta)
+	rel.Source = source
+	rel.Codec = findCodec(meta)
+	rel.Group = findGroup(meta, sourceEnd)
 	rel.Title = formatTitle(name[:titleEnd])
+
 	return rel
+}
+
+func stripVideoExt(name string) string {
+	if ext := filepath.Ext(name); IsVideo(ext) {
+		return strings.TrimSuffix(name, ext)
+	}
+	return name
+}
+
+func findYear(name string) (year, start, end int, ok bool) {
+	loc := yearRegex.FindStringSubmatchIndex(name)
+	if len(loc) < 4 {
+		return 0, 0, 0, false
+	}
+	year, err := strconv.Atoi(name[loc[2]:loc[3]])
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return year, loc[2], loc[3], true
+}
+
+func findResolution(name string) (res string, start, end int, ok bool) {
+	loc := resRegex.FindStringSubmatchIndex(name)
+	if len(loc) < 4 {
+		return "", 0, 0, false
+	}
+	res = strings.ToLower(name[loc[2]:loc[3]])
+	switch res {
+	case "4k", "uhd":
+		res = "2160p"
+	}
+	return res, loc[2], loc[3], true
+}
+
+func findSource(meta string) (source string, end int) {
+	loc := sourceRegex.FindStringSubmatchIndex(meta)
+	if len(loc) < 4 {
+		return "", 0
+	}
+	return sourceAliases[strings.ToLower(meta[loc[2]:loc[3]])], loc[3]
+}
+
+func findCodec(meta string) string {
+	match := codecRegex.FindStringSubmatch(meta)
+	if len(match) < 2 {
+		return ""
+	}
+	return codecAliases[strings.ToLower(match[1])]
+}
+
+func findGroup(meta string, minStart int) string {
+	loc := groupRegex.FindStringSubmatchIndex(meta)
+	if len(loc) < 4 || loc[0] < minStart {
+		return ""
+	}
+	return meta[loc[2]:loc[3]]
 }
 
 var videoExtensions = map[string]struct{}{
@@ -131,7 +168,7 @@ func aliasRegex(aliases map[string]string) *regexp.Regexp {
 }
 
 func formatTitle(title string) string {
-	title = strings.TrimRight(title, "._([-")
+	title = strings.TrimRight(title, " ._-([")
 	replacer := strings.NewReplacer(".", " ", "_", " ")
 	title = strings.Join(strings.Fields(replacer.Replace(title)), " ")
 	return title
