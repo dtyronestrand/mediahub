@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/dtyronestrand/mediahub/internal/parser"
+	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
 type Movie struct {
@@ -28,18 +29,38 @@ type VideoFile struct {
 func main() {
 	var minimumSize int64
 	var parseName string
+	var searchMovie string
 	flag.Int64Var(&minimumSize, "m", 0, "Minimum file size in bytes to consider as a video")
 	flag.StringVar(&parseName, "parse", "", "Parse a release name and print its fields")
+	flag.StringVar(&searchMovie, "search", "", "Search for a movie title using TMDB API")
 	flag.Parse()
 
 	if parseName != "" {
 		printRelease(parser.ParseRelease(parseName))
 		return
 	}
+	if searchMovie != "" {
+		token := os.Getenv("TMDB_TOKEN")
+		if token == "" {
+			fmt.Fprintln(os.Stderr, "TMDB_TOKEN environment variable is not set")
+			os.Exit(1)
 
+		}
+		client := tmdb.NewClient(token)
+		movies, err := client.SearchMovies(searchMovie)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error searching for movies: %v\n", err)
+			os.Exit(1)
+		}
+		for _, movie := range movies {
+			fmt.Printf("- %d %s (%s)\n", movie.Id, movie.Title, movie.ReleaseDate)
+		}
+		return
+	}
 	if flag.NArg() != 1 {
 		fmt.Fprintf(os.Stderr, "Usage: %s [-m <min_size>] <video_folder>\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "       %s -parse <release_name>\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "       %s -search <movie_title>\n", os.Args[0])
 		flag.PrintDefaults()
 		os.Exit(1)
 	}
