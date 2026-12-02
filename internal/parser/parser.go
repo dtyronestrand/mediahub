@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// Known limitations: Source word in title with no resolution or year in name will get mixed up
+// Groupnames with hyphens or trailing tags not parsed correctly
+// REMUX, HDR, audio, and PROPER/REPACk aren't parsed
 type Release struct {
 	Title      string
 	Year       int
