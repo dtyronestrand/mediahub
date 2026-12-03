@@ -1,0 +1,173 @@
+package library
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func openTestLibrary(t *testing.T) *Library {
+	t.Helper()
+	library, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := library.Close(); err != nil {
+			t.Errorf("Close() error = %v", err)
+		}
+	})
+	return library
+}
+
+func TestAddAndList(t *testing.T) {
+	library := openTestLibrary(t)
+
+	want := Movie{
+		TMDBID:    27205,
+		Title:     "Inception",
+		Year:      2010,
+		AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+		Monitored: true,
+	}
+
+	if err := library.Add(want); err != nil {
+		t.Fatalf("Add() error = %v", err)
+	}
+
+	movies, err := library.List()
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(movies) != 1 {
+		t.Fatalf("len(List()) = %d, want 1", len(movies))
+	}
+
+	got := movies[0]
+	if got.TMDBID != want.TMDBID {
+		t.Errorf("TMDBID = %d, want %d", got.TMDBID, want.TMDBID)
+	}
+	if got.Title != want.Title {
+		t.Errorf("Title = %q, want %q", got.Title, want.Title)
+	}
+	if got.Year != want.Year {
+		t.Errorf("Year = %d, want %d", got.Year, want.Year)
+	}
+	if !got.AddedOn.Equal(want.AddedOn) {
+		t.Errorf("AddedOn = %v, want %v", got.AddedOn, want.AddedOn)
+	}
+	if got.Monitored != want.Monitored {
+		t.Errorf("Monitored = %v, want %v", got.Monitored, want.Monitored)
+	}
+}
+
+func TestListSortedByTitle(t *testing.T) {
+	library := openTestLibrary(t)
+
+	added := time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC)
+	first := Movie{
+		TMDBID:    100,
+		Title:     "The Matrix",
+		Year:      1999,
+		AddedOn:   added,
+		Monitored: true,
+	}
+	second := Movie{
+		TMDBID:    200,
+		Title:     "Arrival",
+		Year:      2016,
+		AddedOn:   added,
+		Monitored: false,
+	}
+
+	if err := library.Add(first); err != nil {
+		t.Fatalf("Add(first) error = %v", err)
+	}
+	if err := library.Add(second); err != nil {
+		t.Fatalf("Add(second) error = %v", err)
+	}
+
+	movies, err := library.List()
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(movies) != 2 {
+		t.Fatalf("len(List()) = %d, want 2", len(movies))
+	}
+	if movies[0].Title != "Arrival" || movies[1].Title != "The Matrix" {
+		t.Errorf("List() titles = [%q, %q], want [%q, %q]", movies[0].Title, movies[1].Title, "Arrival", "The Matrix")
+	}
+}
+
+func TestAddDuplicateTMDBID(t *testing.T) {
+	library := openTestLibrary(t)
+
+	movie := Movie{
+		TMDBID:    27205,
+		Title:     "Inception",
+		Year:      2010,
+		AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+		Monitored: true,
+	}
+
+	if err := library.Add(movie); err != nil {
+		t.Fatalf("first Add() error = %v", err)
+	}
+	if err := library.Add(movie); err == nil {
+		t.Fatalf("second Add() with duplicate TMDB ID succeeded, want error")
+	}
+}
+
+func TestRemove(t *testing.T) {
+	library := openTestLibrary(t)
+
+	added := time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC)
+	movie1 := Movie{
+		TMDBID:    27205,
+		Title:     "Inception",
+		Year:      2010,
+		AddedOn:   added,
+		Monitored: true,
+	}
+	movie2 := Movie{
+		TMDBID:    603,
+		Title:     "The Matrix",
+		Year:      1999,
+		AddedOn:   added,
+		Monitored: true,
+	}
+
+	if err := library.Add(movie1); err != nil {
+		t.Fatalf("Add(movie1) error = %v", err)
+	}
+	if err := library.Add(movie2); err != nil {
+		t.Fatalf("Add(movie2) error = %v", err)
+	}
+
+	if err := library.Remove(movie1.TMDBID); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+
+	movies, err := library.List()
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(movies) != 1 {
+		t.Fatalf("len(List()) = %d, want 1", len(movies))
+	}
+	if movies[0].TMDBID != movie2.TMDBID {
+		t.Errorf("remaining movie TMDBID = %d, want %d", movies[0].TMDBID, movie2.TMDBID)
+	}
+}
+
+func TestListEmpty(t *testing.T) {
+	library := openTestLibrary(t)
+
+	movies, err := library.List()
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(movies) != 0 {
+		t.Errorf("len(List()) = %d, want 0", len(movies))
+	}
+}

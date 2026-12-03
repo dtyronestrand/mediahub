@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/identify"
+	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
@@ -92,6 +94,32 @@ func main() {
 	for _, file := range files {
 		fmt.Printf("\n- %s (%s)\n", file.Name, humanSize(file.Size))
 		printRelease(file.Release)
+	}
+	lib, err := library.Open("movies.db")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer lib.Close()
+
+	err = lib.Add(library.Movie{
+		TMDBID:    12345,
+		Title:     "Inception",
+		Year:      2010,
+		AddedOn:   time.Now(),
+		Monitored: true,
+	})
+	if err != nil {
+		fmt.Println("add failed:", err)
+
+	}
+
+	movies, err := lib.List()
+	if err != nil {
+		fmt.Println("list failed:", err)
+	}
+	for _, m := range movies {
+		fmt.Printf("Movie: %s (%d), TMDB ID: %d, Added: %s, Monitored: %t\n", m.Title, m.Year, m.TMDBID, m.AddedOn.Format(time.RFC3339), m.Monitored)
 	}
 
 }

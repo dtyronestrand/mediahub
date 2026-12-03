@@ -1,0 +1,97 @@
+package library
+
+import (
+	"database/sql"
+	"fmt"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+type Library struct {
+	database *sql.DB
+}
+type Movie struct {
+	TMDBID    int
+	Title     string
+	Year      int
+	AddedOn   time.Time
+	Monitored bool
+}
+
+const createMoviesTable = `
+CREATE TABLE IF NOT EXISTS movies (
+	tmdb_id INTEGER PRIMARY KEY,
+	title TEXT NOT NULL,
+	year INTEGER,
+	added_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+	monitored BOOLEAN DEFAULT TRUE NOT NULL
+)
+`
+
+func Open(filePath string) (*Library, error) {
+	var database *sql.DB
+	var err error
+
+	database, err = sql.Open("sqlite", filePath)
+	if err != nil {
+		return nil, fmt.Errorf("opening database %q: %w", filePath, err)
+	}
+
+	if err = database.Ping(); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("connecting to database %q: %w", filePath, err)
+	}
+
+	if _, err = database.Exec(createMoviesTable); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating movies table: %w", err)
+	}
+
+	return &Library{database: database}, nil
+}
+
+func (l *Library) Add(movie Movie) error {
+	_, err := l.database.Exec(
+		"INSERT INTO movies (tmdb_id, title, year, added_at, monitored) VALUES (?, ?, ?, ?, ?)",
+		movie.TMDBID, movie.Title, movie.Year, movie.AddedOn, movie.Monitored,
+	)
+	if err != nil {
+		return fmt.Errorf("adding movie: %w", err)
+	}
+	return nil
+}
+
+func (l *Library) List() ([]Movie, error) {
+	var rows *sql.Rows
+	var err error
+
+	rows, err = l.database.Query("SELECT tmdb_id, title, year, added_at, monitored FROM movies ORDER BY title")
+	if err != nil {
+		return nil, fmt.Errorf("querying movies: %w", err)
+	}
+	defer rows.Close()
+
+	var movies []Movie
+	for rows.Next() {
+		var movie Movie
+		if err := rows.Scan(&movie.TMDBID, &movie.Title, &movie.Year, &movie.AddedOn, &movie.Monitored); err != nil {
+			return nil, fmt.Errorf("scanning movie row: %w", err)
+		}
+		movies = append(movies, movie)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing movies: %w", err)
+	}
+	return movies, nil
+}
+func (l *Library) Remove(tmdbID int) error {
+	_, err := l.database.Exec("DELETE FROM movies WHERE tmdb_id = ?", tmdbID)
+	if err != nil {
+		return fmt.Errorf("removing movie with TMDB ID %d: %w", tmdbID, err)
+	}
+	return nil
+}
+func (l *Library) Close() error {
+	return l.database.Close()
+}
