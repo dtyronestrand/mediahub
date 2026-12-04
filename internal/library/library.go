@@ -2,11 +2,14 @@ package library
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	_ "modernc.org/sqlite"
 )
+
+var ErrNotFound = errors.New("movie not found")
 
 type Library struct {
 	database *sql.DB
@@ -23,9 +26,9 @@ const createMoviesTable = `
 CREATE TABLE IF NOT EXISTS movies (
 	tmdb_id INTEGER PRIMARY KEY,
 	title TEXT NOT NULL,
-	year INTEGER,
-	added_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
-	monitored BOOLEAN DEFAULT TRUE NOT NULL
+	year INTEGER NOT NULL,
+	added_at DATETIME NOT NULL,
+	monitored BOOLEAN NOT NULL
 )
 `
 
@@ -52,6 +55,9 @@ func Open(filePath string) (*Library, error) {
 }
 
 func (l *Library) Add(movie Movie) error {
+	if movie.AddedOn.IsZero() {
+		movie.AddedOn = time.Now()
+	}
 	_, err := l.database.Exec(
 		"INSERT INTO movies (tmdb_id, title, year, added_at, monitored) VALUES (?, ?, ?, ?, ?)",
 		movie.TMDBID, movie.Title, movie.Year, movie.AddedOn, movie.Monitored,
@@ -86,9 +92,16 @@ func (l *Library) List() ([]Movie, error) {
 	return movies, nil
 }
 func (l *Library) Remove(tmdbID int) error {
-	_, err := l.database.Exec("DELETE FROM movies WHERE tmdb_id = ?", tmdbID)
+	result, err := l.database.Exec("DELETE FROM movies WHERE tmdb_id = ?", tmdbID)
 	if err != nil {
 		return fmt.Errorf("removing movie with TMDB ID %d: %w", tmdbID, err)
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("checking affected rows for TMDB ID %d: %w", tmdbID, err)
+	}
+	if rowsAffected == 0 {
+		return fmt.Errorf("removing movie with TMDB ID %d: %w", tmdbID, ErrNotFound)
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
 package library
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -169,5 +170,36 @@ func TestListEmpty(t *testing.T) {
 	}
 	if len(movies) != 0 {
 		t.Errorf("len(List()) = %d, want 0", len(movies))
+	}
+}
+
+func TestRemoveNonexistent(t *testing.T) {
+	library := openTestLibrary(t)
+
+	movie := Movie{
+		TMDBID:    27205,
+		Title:     "Inception",
+		Year:      2010,
+		AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+		Monitored: true,
+	}
+	if err := library.Add(movie); err != nil {
+		t.Fatalf("Add() error = %v", err)
+	}
+
+	err := library.Remove(99999)
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Remove(99999) error = %v, want %v", err, ErrNotFound)
+	}
+
+	movies, err := library.List()
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(movies) != 1 {
+		t.Fatalf("len(List()) = %d, want 1", len(movies))
+	}
+	if movies[0].TMDBID != movie.TMDBID {
+		t.Errorf("remaining movie TMDBID = %d, want %d", movies[0].TMDBID, movie.TMDBID)
 	}
 }
