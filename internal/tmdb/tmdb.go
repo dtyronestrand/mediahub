@@ -56,6 +56,37 @@ func (c *Client) SearchMovies(searchTerm string) ([]Movie, error) {
 	return searchResponse.Results, nil
 }
 
+func (c *Client) GetMovie(movieID int) (Movie, error) {
+	movieURL := fmt.Sprintf("%s/movie/%d", c.baseURL, movieID)
+	request, err := http.NewRequest(http.MethodGet, movieURL, nil)
+	if err != nil {
+		return Movie{}, fmt.Errorf("building get movie request failed: %w", err)
+	}
+	request.Header.Set("Authorization", "Bearer "+c.apiKey)
+	request.Header.Set("Accept", "application/json")
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return Movie{}, fmt.Errorf("sending get movie request failed: %w", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode == http.StatusNotFound {
+		return Movie{}, fmt.Errorf("No movie with ID %d found.", movieID)
+	}
+	if response.StatusCode != http.StatusOK {
+		return Movie{}, fmt.Errorf("get movie request failed with status: %s", response.Status)
+	}
+
+	var movie Movie
+	if err := json.NewDecoder(response.Body).Decode(&movie); err != nil {
+		return Movie{}, fmt.Errorf("decoding get movie response: %w", err)
+	}
+
+	return movie, nil
+
+}
+
 func NewClient(apiKey string) *Client {
 	return &Client{
 		apiKey:     apiKey,
