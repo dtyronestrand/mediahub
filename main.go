@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -26,7 +25,7 @@ type VideoFile struct {
 	Release parser.Release
 }
 type Config struct {
-	TMDB_TOKEN string `env:"TMDB_TOKEN"`
+	TMDBToken string `env:"TMDB_TOKEN"`
 }
 
 func main() {
@@ -69,6 +68,10 @@ func run() error {
 		movies, err := lib.List()
 		if err != nil {
 			return fmt.Errorf("listing library movies: %w", err)
+		}
+		if len(movies) == 0 {
+			fmt.Println("No movies in the library.")
+			return nil
 		}
 		for _, m := range movies {
 			fmt.Printf("Movie: %s (%d), TMDB ID: %d, Added: %s, Monitored: %t\n", m.Title, m.Year, m.TMDBID, m.AddedOn.Format(time.RFC3339), m.Monitored)
@@ -196,17 +199,6 @@ func tmdbToLibraryMovie(tmdbMovie tmdb.Movie) library.Movie {
 	}
 }
 
-func parseYear(s string) (int, error) {
-	year, err := strconv.Atoi(s)
-	if err != nil {
-		return 0, fmt.Errorf("invalid year format: %w", err)
-	}
-	if year < 1888 {
-		return 0, fmt.Errorf("year %d is before the first known film", year)
-	}
-	return year, nil
-}
-
 func scanVideoFolder(folder string, minimumSize int64) ([]VideoFile, error) {
 	var files []VideoFile
 	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
@@ -262,18 +254,25 @@ func humanSize(bytes int64) string {
 }
 
 func getToken() (string, error) {
+	if token := os.Getenv("TMDB_TOKEN"); token != "" {
+		return token, nil
+	}
+
 	envFile := os.Getenv("ENV_FILE")
-	if envFile == "" {
+	explicitEnvFile := envFile != ""
+	if !explicitEnvFile {
 		envFile = ".env"
 	}
 	if err := godotenv.Load(envFile); err != nil {
-		log.Fatalf("Error loading .env file: %v", err)
+		if explicitEnvFile || !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("loading .env file: %w", err)
+		}
 	}
 	var cfg Config
 	if err := env.Parse(&cfg); err != nil {
-		log.Fatalf("Error parsing environment variables: %v", err)
+		return "", fmt.Errorf("parsing environment variables: %w", err)
 	}
-	token := cfg.TMDB_TOKEN
+	token := cfg.TMDBToken
 	if token == "" {
 		return "", errors.New("TMDB_TOKEN environment variable is not set")
 	}

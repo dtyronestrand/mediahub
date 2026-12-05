@@ -2,13 +2,15 @@ module github.com/dtyronestrand/mediahub
 
 go 1.27.4
 
-require modernc.org/sqlite v1.64.0
+require (
+	github.com/caarlos0/env/v11 v11.4.2
+	github.com/joho/godotenv v1.5.1
+	modernc.org/sqlite v1.64.0
+)
 
 require (
-	github.com/caarlos0/env/v11 v11.4.2 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/joho/godotenv v1.5.1 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect

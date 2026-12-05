@@ -11,27 +11,6 @@ import (
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
-func TestYearParsing(t *testing.T) {
-	yearTests := []struct {
-		input   string
-		wantErr bool
-	}{
-		{"2021", false},
-		{"abc", true},
-		{"1850", true},
-		{"", true},
-	}
-
-	for _, tt := range yearTests {
-		t.Run(tt.input, func(t *testing.T) {
-			_, err := parseYear(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("parseYear(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
-			}
-		})
-	}
-}
-
 func TestSizeFormat(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -275,4 +254,109 @@ func TestTotalSize(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetToken(t *testing.T) {
+	unsetEnv := func(t *testing.T, key string) {
+		t.Helper()
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatalf("os.Unsetenv(%q) error = %v", key, err)
+		}
+	}
+
+	t.Run("from environment variable without .env file", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		unsetEnv(t, "ENV_FILE")
+		t.Setenv("TMDB_TOKEN", "cli-token")
+
+		got, err := getToken()
+		if err != nil {
+			t.Fatalf("getToken() unexpected error: %v", err)
+		}
+		if got != "cli-token" {
+			t.Errorf("getToken() = %q, want %q", got, "cli-token")
+		}
+	})
+
+	t.Run("environment variable overrides .env file", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\n"), 0o644); err != nil {
+			t.Fatalf("failed to write .env: %v", err)
+		}
+		unsetEnv(t, "ENV_FILE")
+		t.Setenv("TMDB_TOKEN", "cli-token")
+
+		got, err := getToken()
+		if err != nil {
+			t.Fatalf("getToken() unexpected error: %v", err)
+		}
+		if got != "cli-token" {
+			t.Errorf("getToken() = %q, want %q", got, "cli-token")
+		}
+	})
+
+	t.Run("falls back to default .env file", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\n"), 0o644); err != nil {
+			t.Fatalf("failed to write .env: %v", err)
+		}
+		unsetEnv(t, "ENV_FILE")
+		unsetEnv(t, "TMDB_TOKEN")
+
+		got, err := getToken()
+		if err != nil {
+			t.Fatalf("getToken() unexpected error: %v", err)
+		}
+		if got != "dotenv-token" {
+			t.Errorf("getToken() = %q, want %q", got, "dotenv-token")
+		}
+	})
+
+	t.Run("falls back to ENV_FILE", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		customEnv := filepath.Join(dir, "custom.env")
+		if err := os.WriteFile(customEnv, []byte("TMDB_TOKEN=custom-token\n"), 0o644); err != nil {
+			t.Fatalf("failed to write custom.env: %v", err)
+		}
+		t.Setenv("ENV_FILE", customEnv)
+		unsetEnv(t, "TMDB_TOKEN")
+
+		got, err := getToken()
+		if err != nil {
+			t.Fatalf("getToken() unexpected error: %v", err)
+		}
+		if got != "custom-token" {
+			t.Errorf("getToken() = %q, want %q", got, "custom-token")
+		}
+	})
+
+	t.Run("errors when ENV_FILE does not exist", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("ENV_FILE", filepath.Join(dir, "missing.env"))
+		unsetEnv(t, "TMDB_TOKEN")
+
+		if _, err := getToken(); err == nil {
+			t.Fatal("getToken() succeeded, want error")
+		}
+	})
+
+	t.Run("errors when token is not set anywhere", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		unsetEnv(t, "ENV_FILE")
+		unsetEnv(t, "TMDB_TOKEN")
+
+		_, err := getToken()
+		if err == nil {
+			t.Fatal("getToken() succeeded, want error")
+		}
+		want := "TMDB_TOKEN environment variable is not set"
+		if err.Error() != want {
+			t.Errorf("getToken() error = %q, want %q", err.Error(), want)
+		}
+	})
 }
