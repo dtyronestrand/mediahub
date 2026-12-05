@@ -5,11 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/api"
 	"github.com/dtyronestrand/mediahub/internal/identify"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
@@ -43,7 +45,11 @@ func run() error {
 	var dbPath string
 	var listMovies bool
 	var removeMovie int
+	var serve bool
+	var addr string
 
+	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
+	flag.BoolVar(&serve, "serve", false, "Start the API server")
 	flag.StringVar(&dbPath, "db", "mediahub.db", "Path to the SQLite database file")
 	flag.IntVar(&addMovie, "add", 0, "Add a movie to the library by TMDB ID")
 	flag.BoolVar(&listMovies, "list", false, "List all movies in the library")
@@ -52,6 +58,7 @@ func run() error {
 	flag.StringVar(&parseName, "parse", "", "Parse a release name and print its fields")
 	flag.StringVar(&searchMovie, "search", "", "Search for a movie title using TMDB API")
 	flag.StringVar(&identifyMovie, "identify", "", "Identify a movie from a release name using TMDB API")
+
 	flag.Parse()
 
 	if parseName != "" {
@@ -63,6 +70,12 @@ func run() error {
 		return fmt.Errorf("opening library: %w", err)
 	}
 	defer lib.Close()
+
+	if serve {
+		server := api.NewServer(lib)
+		fmt.Printf("Listening on http://%s\n", addr)
+		return http.ListenAndServe(addr, server)
+	}
 
 	if listMovies {
 		movies, err := lib.List()
