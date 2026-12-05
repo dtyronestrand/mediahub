@@ -72,7 +72,7 @@ func (c *Client) GetMovie(movieID int) (Movie, error) {
 	defer response.Body.Close()
 
 	if response.StatusCode == http.StatusNotFound {
-		return Movie{}, fmt.Errorf("No movie with ID %d found.", movieID)
+		return Movie{}, fmt.Errorf("no movie with ID %d found", movieID)
 	}
 	if response.StatusCode != http.StatusOK {
 		return Movie{}, fmt.Errorf("get movie request failed with status: %s", response.Status)

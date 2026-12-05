@@ -114,8 +114,9 @@ func TestAddDuplicateTMDBID(t *testing.T) {
 	if err := library.Add(movie); err != nil {
 		t.Fatalf("first Add() error = %v", err)
 	}
-	if err := library.Add(movie); err == nil {
-		t.Fatalf("second Add() with duplicate TMDB ID succeeded, want error")
+	err := library.Add(movie)
+	if !errors.Is(err, ErrAlreadyExists) {
+		t.Fatalf("second Add() with duplicate TMDB ID error = %v, want %v", err, ErrAlreadyExists)
 	}
 }
 

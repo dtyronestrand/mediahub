@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,19 +15,18 @@ import (
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
-)
 
-type Movie struct {
-	Title     string
-	Year      int
-	Path      string
-	Monitored bool
-}
+	"github.com/caarlos0/env/v11"
+	"github.com/joho/godotenv"
+)
 
 type VideoFile struct {
 	Name    string
 	Size    int64
 	Release parser.Release
+}
+type Config struct {
+	TMDB_TOKEN string `env:"TMDB_TOKEN"`
 }
 
 func main() {
@@ -75,6 +75,7 @@ func run() error {
 		}
 		return nil
 	}
+
 	if addMovie != 0 {
 		token, err := getToken()
 		if err != nil {
@@ -85,9 +86,8 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("getting movie from TMDB: %w", err)
 		}
-		err = lib.Add(tmdbToLibraryMovie(movie))
-		if err != nil {
-			return fmt.Errorf("adding movie to library: %w", err)
+		if err := addMovieToLibrary(lib, movie); err != nil {
+			return err
 		}
 		fmt.Printf("Added movie: %s (%d) [TMDB ID: %d]\n", movie.Title, movie.Year(), movie.ID)
 		return nil
@@ -95,7 +95,7 @@ func run() error {
 	if removeMovie != 0 {
 		err := lib.Remove(removeMovie)
 		if err != nil {
-			return fmt.Errorf("removing movie from library: %w", err)
+			return err
 		}
 		fmt.Printf("Removed movie with TMDB ID: %d\n", removeMovie)
 		return nil
@@ -153,26 +153,6 @@ func run() error {
 		fmt.Printf("\n- %s (%s)\n", file.Name, humanSize(file.Size))
 		printRelease(file.Release)
 	}
-
-	err = lib.Add(library.Movie{
-		TMDBID:    12345,
-		Title:     "Inception",
-		Year:      2010,
-		AddedOn:   time.Now(),
-		Monitored: true,
-	})
-	if err != nil {
-		return fmt.Errorf("adding movie to library: %w", err)
-	}
-
-	movies, err := lib.List()
-	if err != nil {
-		return fmt.Errorf("listing library movies: %w", err)
-	}
-	for _, m := range movies {
-		fmt.Printf("Movie: %s (%d), TMDB ID: %d, Added: %s, Monitored: %t\n", m.Title, m.Year, m.TMDBID, m.AddedOn.Format(time.RFC3339), m.Monitored)
-	}
-
 	return nil
 }
 
@@ -196,19 +176,16 @@ func totalSize(files []VideoFile) int64 {
 	return total
 }
 
-func (m *Movie) Describe() string {
-	return fmt.Sprintf("%s (%d)", m.Title, m.Year)
+func addMovieToLibrary(lib *library.Library, movie tmdb.Movie) error {
+	if err := lib.Add(tmdbToLibraryMovie(movie)); err != nil {
+		if errors.Is(err, library.ErrAlreadyExists) {
+			return fmt.Errorf("%s (%d) is already in your library", movie.Title, movie.Year())
+		}
+		return fmt.Errorf("adding movie to library: %w", err)
+	}
+	return nil
 }
 
-func (m *Movie) Monitor() {
-	m.Monitored = true
-
-}
-
-func (m *Movie) Unmonitor() {
-	m.Monitored = false
-
-}
 func tmdbToLibraryMovie(tmdbMovie tmdb.Movie) library.Movie {
 	return library.Movie{
 		TMDBID:    tmdbMovie.ID,
@@ -217,23 +194,6 @@ func tmdbToLibraryMovie(tmdbMovie tmdb.Movie) library.Movie {
 		AddedOn:   time.Now(),
 		Monitored: true,
 	}
-}
-func NewMovie(title, yearStr, path string) (*Movie, error) {
-	if title == "" {
-		return nil, errors.New("title cannot be empty")
-	}
-	year, err := parseYear(yearStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid year: %w", err)
-	}
-	if !parser.IsVideo(filepath.Ext(path)) {
-		return nil, fmt.Errorf("file %q is not a recognized video format", path)
-	}
-	return &Movie{
-		Title: title,
-		Year:  year,
-		Path:  path,
-	}, nil
 }
 
 func parseYear(s string) (int, error) {
@@ -245,16 +205,6 @@ func parseYear(s string) (int, error) {
 		return 0, fmt.Errorf("year %d is before the first known film", year)
 	}
 	return year, nil
-}
-
-func monitored(movies []*Movie) []*Movie {
-	var result []*Movie
-	for _, m := range movies {
-		if m != nil && m.Monitored {
-			result = append(result, m)
-		}
-	}
-	return result
 }
 
 func scanVideoFolder(folder string, minimumSize int64) ([]VideoFile, error) {
@@ -312,7 +262,18 @@ func humanSize(bytes int64) string {
 }
 
 func getToken() (string, error) {
-	token := os.Getenv("TMDB_TOKEN")
+	envFile := os.Getenv("ENV_FILE")
+	if envFile == "" {
+		envFile = ".env"
+	}
+	if err := godotenv.Load(envFile); err != nil {
+		log.Fatalf("Error loading .env file: %v", err)
+	}
+	var cfg Config
+	if err := env.Parse(&cfg); err != nil {
+		log.Fatalf("Error parsing environment variables: %v", err)
+	}
+	token := cfg.TMDB_TOKEN
 	if token == "" {
 		return "", errors.New("TMDB_TOKEN environment variable is not set")
 	}

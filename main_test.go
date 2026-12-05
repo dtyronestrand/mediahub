@@ -6,7 +6,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
+	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
 func TestYearParsing(t *testing.T) {
@@ -30,29 +32,6 @@ func TestYearParsing(t *testing.T) {
 	}
 }
 
-func TestNewMovie(t *testing.T) {
-	movieTests := []struct {
-		name    string
-		title   string
-		year    string
-		path    string
-		wantErr bool
-	}{
-		{"empty title", "", "2010", "inception.mkv", true},
-		{"bad year", "South Park", "nineteen ninety-nine", "south_park.mp4", true},
-		{"not a video", "The Matrix", "1999", "the_matrix.txt", true},
-		{"formatted correctly", "Interstellar", "2014", "interstellar.avi", false},
-	}
-
-	for _, tt := range movieTests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewMovie(tt.title, tt.year, tt.path)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("newMovie(%q, %q, %q) error = %v", tt.title, tt.year, tt.path, err)
-			}
-		})
-	}
-}
 func TestSizeFormat(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -78,13 +57,6 @@ func TestSizeFormat(t *testing.T) {
 				t.Errorf("humanSize(%d) = %q, want %q", tt.bytes, got, tt.want)
 			}
 		})
-	}
-}
-func TestMonitor(t *testing.T) {
-	movie := &Movie{Title: "Inception", Year: 2010, Path: "/path/to/inception.mp4", Monitored: false}
-	movie.Monitor()
-	if !movie.Monitored {
-		t.Errorf("Monitor() failed, expected Monitored to be true")
 	}
 }
 
@@ -248,6 +220,37 @@ func TestScanVideoFolder(t *testing.T) {
 			t.Errorf("scanVideoFolder() = %+v, want %+v", got, want)
 		}
 	})
+}
+
+func TestAddMovieToLibraryDuplicate(t *testing.T) {
+	lib, err := library.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("library.Open() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := lib.Close(); err != nil {
+			t.Errorf("lib.Close() error = %v", err)
+		}
+	})
+
+	movie := tmdb.Movie{
+		ID:          27205,
+		Title:       "Inception",
+		ReleaseDate: "2010-07-16",
+	}
+
+	if err := addMovieToLibrary(lib, movie); err != nil {
+		t.Fatalf("first addMovieToLibrary() error = %v", err)
+	}
+
+	err = addMovieToLibrary(lib, movie)
+	if err == nil {
+		t.Fatal("second addMovieToLibrary() succeeded, want error")
+	}
+	want := "Inception (2010) is already in your library"
+	if err.Error() != want {
+		t.Errorf("addMovieToLibrary() error = %q, want %q", err.Error(), want)
+	}
 }
 
 func TestTotalSize(t *testing.T) {

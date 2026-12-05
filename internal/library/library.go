@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
-var ErrNotFound = errors.New("movie not found")
+var (
+	ErrNotFound      = errors.New("movie not found")
+	ErrAlreadyExists = errors.New("movie already exists")
+)
 
 type Library struct {
 	database *sql.DB
@@ -63,6 +67,10 @@ func (l *Library) Add(movie Movie) error {
 		movie.TMDBID, movie.Title, movie.Year, movie.AddedOn, movie.Monitored,
 	)
 	if err != nil {
+		var sqliteErr *sqlite.Error
+		if errors.As(err, &sqliteErr) && (sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY || sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE) {
+			return fmt.Errorf("adding movie with TMDB ID %d: %w", movie.TMDBID, ErrAlreadyExists)
+		}
 		return fmt.Errorf("adding movie: %w", err)
 	}
 	return nil

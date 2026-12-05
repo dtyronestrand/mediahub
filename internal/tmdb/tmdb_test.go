@@ -128,7 +128,7 @@ func TestGetMovie(t *testing.T) {
 			statusCode:      http.StatusNotFound,
 			body:            `{"status_code": 34, "status_message": "The resource you requested could not be found."}`,
 			wantErr:         true,
-			wantErrContains: "No movie with ID 999999 found.",
+			wantErrContains: "no movie with ID 999999 found",
 		},
 		{
 			name:       "unauthorized",
