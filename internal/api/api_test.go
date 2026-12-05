@@ -64,28 +64,50 @@ func TestListMovies(t *testing.T) {
 		t.Errorf("Content-Type = %q, want %q", got, "application/json")
 	}
 
+	body := rec.Body.Bytes()
+
+	var raw []map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatalf("decoding raw response: %v", err)
+	}
+	for i, item := range raw {
+		if _, ok := item["tmdbId"]; !ok {
+			t.Errorf("movie[%d] missing json field %q: %v", i, "tmdbId", item)
+		}
+		if _, ok := item["id"]; ok {
+			t.Errorf("movie[%d] unexpectedly has json field %q: %v", i, "id", item)
+		}
+	}
+
 	var got []movieResponse
-	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatalf("decoding response: %v", err)
 	}
 
 	want := []movieResponse{
 		{
-			ID:        329865,
+			TMDBID:    329865,
 			Title:     "Arrival",
 			Year:      2016,
-			AddedOn:   "2025-04-20",
+			AddedOn:   time.Date(2025, 4, 20, 14, 0, 0, 0, time.UTC),
 			Monitored: false,
 		},
 		{
-			ID:        603,
+			TMDBID:    603,
 			Title:     "The Matrix",
 			Year:      1999,
-			AddedOn:   "2025-03-15",
+			AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
 			Monitored: true,
 		},
 	}
-	if !slices.Equal(got, want) {
+	equal := slices.EqualFunc(got, want, func(got, want movieResponse) bool {
+		return got.TMDBID == want.TMDBID &&
+			got.Title == want.Title &&
+			got.Year == want.Year &&
+			got.AddedOn.Equal(want.AddedOn) &&
+			got.Monitored == want.Monitored
+	})
+	if !equal {
 		t.Errorf("GET /api/movies = %+v, want %+v", got, want)
 	}
 }
@@ -107,5 +129,81 @@ func TestListMoviesEmpty(t *testing.T) {
 
 	if body := strings.TrimSpace(rec.Body.String()); body != "[]" {
 		t.Errorf("body = %q, want %q", body, "[]")
+	}
+}
+
+func TestDeleteMovie(t *testing.T) {
+	tests := []struct {
+		name          string
+		path          string
+		wantStatus    int
+		wantRemaining []int
+	}{
+		{
+			name:          "removes an existing movie",
+			path:          "/api/movies/841",
+			wantStatus:    http.StatusNoContent,
+			wantRemaining: []int{603},
+		},
+		{
+			name:          "nonexistent ID",
+			path:          "/api/movies/99999",
+			wantStatus:    http.StatusNotFound,
+			wantRemaining: []int{841, 603},
+		},
+		{
+			name:          "non-numeric ID",
+			path:          "/api/movies/abc",
+			wantStatus:    http.StatusBadRequest,
+			wantRemaining: []int{841, 603},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lib := openTestLibrary(t)
+			seed := []library.Movie{
+				{
+					TMDBID:    841,
+					Title:     "Dune",
+					Year:      1984,
+					AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+					Monitored: true,
+				},
+				{
+					TMDBID:    603,
+					Title:     "The Matrix",
+					Year:      1999,
+					AddedOn:   time.Date(2025, 4, 20, 14, 0, 0, 0, time.UTC),
+					Monitored: true,
+				},
+			}
+			for _, m := range seed {
+				if err := lib.Add(m); err != nil {
+					t.Fatalf("lib.Add(%q) error = %v", m.Title, err)
+				}
+			}
+
+			server := NewServer(lib)
+			req := httptest.NewRequest(http.MethodDelete, tc.path, nil)
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("DELETE %s status = %d, want %d", tc.path, rec.Code, tc.wantStatus)
+			}
+
+			movies, err := lib.List()
+			if err != nil {
+				t.Fatalf("lib.List() error = %v", err)
+			}
+			gotIDs := make([]int, 0, len(movies))
+			for _, m := range movies {
+				gotIDs = append(gotIDs, m.TMDBID)
+			}
+			if !slices.Equal(gotIDs, tc.wantRemaining) {
+				t.Errorf("remaining movie IDs = %v, want %v", gotIDs, tc.wantRemaining)
+			}
+		})
 	}
 }

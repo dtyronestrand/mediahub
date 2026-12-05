@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("movie not found")
+	ErrMovieNotFound = errors.New("movie not found")
 	ErrAlreadyExists = errors.New("movie already exists")
 )
 
@@ -109,7 +109,7 @@ func (l *Library) Remove(tmdbID int) error {
 		return fmt.Errorf("checking affected rows for TMDB ID %d: %w", tmdbID, err)
 	}
 	if rowsAffected == 0 {
-		return fmt.Errorf("removing movie with TMDB ID %d: %w", tmdbID, ErrNotFound)
+		return fmt.Errorf("removing movie with TMDB ID %d: %w", tmdbID, ErrMovieNotFound)
 	}
 	return nil
 }

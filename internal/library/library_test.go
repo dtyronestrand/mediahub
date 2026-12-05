@@ -189,8 +189,8 @@ func TestRemoveNonexistent(t *testing.T) {
 	}
 
 	err := library.Remove(99999)
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Remove(99999) error = %v, want %v", err, ErrNotFound)
+	if !errors.Is(err, ErrMovieNotFound) {
+		t.Fatalf("Remove(99999) error = %v, want %v", err, ErrMovieNotFound)
 	}
 
 	movies, err := library.List()
