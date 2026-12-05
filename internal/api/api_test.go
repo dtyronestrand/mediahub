@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
 func openTestLibrary(t *testing.T) *library.Library {
@@ -52,7 +55,7 @@ func TestListMovies(t *testing.T) {
 		}
 	}
 
-	server := NewServer(lib)
+	server := NewServer(lib, nil)
 	req := httptest.NewRequest(http.MethodGet, "/api/movies", nil)
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
@@ -114,7 +117,7 @@ func TestListMovies(t *testing.T) {
 
 func TestListMoviesEmpty(t *testing.T) {
 	lib := openTestLibrary(t)
-	server := NewServer(lib)
+	server := NewServer(lib, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/movies", nil)
 	rec := httptest.NewRecorder()
@@ -184,7 +187,7 @@ func TestDeleteMovie(t *testing.T) {
 				}
 			}
 
-			server := NewServer(lib)
+			server := NewServer(lib, nil)
 			req := httptest.NewRequest(http.MethodDelete, tc.path, nil)
 			rec := httptest.NewRecorder()
 			server.ServeHTTP(rec, req)
@@ -203,6 +206,160 @@ func TestDeleteMovie(t *testing.T) {
 			}
 			if !slices.Equal(gotIDs, tc.wantRemaining) {
 				t.Errorf("remaining movie IDs = %v, want %v", gotIDs, tc.wantRemaining)
+			}
+		})
+	}
+}
+
+type stubMovieFetcher struct {
+	movies map[int]tmdb.Movie
+	err    error
+	calls  int
+}
+
+func (f *stubMovieFetcher) GetMovie(movieID int) (tmdb.Movie, error) {
+	f.calls++
+	if f.err != nil {
+		return tmdb.Movie{}, f.err
+	}
+	movie, ok := f.movies[movieID]
+	if !ok {
+		return tmdb.Movie{}, fmt.Errorf("movie %d: %w", movieID, tmdb.ErrMovieNotFound)
+	}
+	return movie, nil
+}
+
+func TestAddMovie(t *testing.T) {
+	tests := []struct {
+		name           string
+		body           string
+		fetcherErr     error
+		wantStatus     int
+		wantFetchCalls int
+		wantResponse   *movieResponse
+		wantLibraryIDs []int
+	}{
+		{
+			name:           "adds a new movie",
+			body:           `{"tmdbId": 603}`,
+			wantStatus:     http.StatusCreated,
+			wantFetchCalls: 1,
+			wantResponse: &movieResponse{
+				TMDBID:    603,
+				Title:     "The Matrix",
+				Year:      1999,
+				Monitored: true,
+			},
+			wantLibraryIDs: []int{841, 603},
+		},
+		{
+			name:           "duplicate movie",
+			body:           `{"tmdbId": 841}`,
+			wantStatus:     http.StatusConflict,
+			wantFetchCalls: 1,
+			wantLibraryIDs: []int{841},
+		},
+		{
+			name:           "movie not found in TMDB",
+			body:           `{"tmdbId": 99999}`,
+			wantStatus:     http.StatusNotFound,
+			wantFetchCalls: 1,
+			wantLibraryIDs: []int{841},
+		},
+		{
+			name:           "TMDB failure",
+			body:           `{"tmdbId": 603}`,
+			fetcherErr:     errors.New("connection refused"),
+			wantStatus:     http.StatusBadGateway,
+			wantFetchCalls: 1,
+			wantLibraryIDs: []int{841},
+		},
+		{
+			name:           "invalid JSON",
+			body:           `{not json`,
+			wantStatus:     http.StatusBadRequest,
+			wantFetchCalls: 0,
+			wantLibraryIDs: []int{841},
+		},
+		{
+			name:           "missing tmdbId",
+			body:           `{}`,
+			wantStatus:     http.StatusBadRequest,
+			wantFetchCalls: 0,
+			wantLibraryIDs: []int{841},
+		},
+		{
+			name:           "non-positive tmdbId",
+			body:           `{"tmdbId": -5}`,
+			wantStatus:     http.StatusBadRequest,
+			wantFetchCalls: 0,
+			wantLibraryIDs: []int{841},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lib := openTestLibrary(t)
+			if err := lib.Add(library.Movie{
+				TMDBID:    841,
+				Title:     "Dune",
+				Year:      1984,
+				AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+				Monitored: true,
+			}); err != nil {
+				t.Fatalf("lib.Add(seed) error = %v", err)
+			}
+
+			fetcher := &stubMovieFetcher{
+				movies: map[int]tmdb.Movie{
+					603: {ID: 603, Title: "The Matrix", ReleaseDate: "1999-03-31"},
+					841: {ID: 841, Title: "Dune", ReleaseDate: "1984-12-14"},
+				},
+				err: tc.fetcherErr,
+			}
+
+			server := NewServer(lib, fetcher)
+			req := httptest.NewRequest(http.MethodPost, "/api/movies", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("POST /api/movies status = %d, want %d (body: %q)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if fetcher.calls != tc.wantFetchCalls {
+				t.Errorf("fetcher.GetMovie calls = %d, want %d", fetcher.calls, tc.wantFetchCalls)
+			}
+
+			if tc.wantResponse != nil {
+				if got := rec.Header().Get("Content-Type"); got != "application/json" {
+					t.Errorf("Content-Type = %q, want %q", got, "application/json")
+				}
+				var got movieResponse
+				if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+					t.Fatalf("decoding response: %v", err)
+				}
+				if got.TMDBID != tc.wantResponse.TMDBID ||
+					got.Title != tc.wantResponse.Title ||
+					got.Year != tc.wantResponse.Year ||
+					got.Monitored != tc.wantResponse.Monitored {
+					t.Errorf("response = %+v, want %+v", got, *tc.wantResponse)
+				}
+				if got.AddedOn.IsZero() {
+					t.Error("response addedOn is zero, want non-zero timestamp")
+				}
+			}
+
+			movies, err := lib.List()
+			if err != nil {
+				t.Fatalf("lib.List() error = %v", err)
+			}
+			gotIDs := make([]int, 0, len(movies))
+			for _, m := range movies {
+				gotIDs = append(gotIDs, m.TMDBID)
+			}
+			if !slices.Equal(gotIDs, tc.wantLibraryIDs) {
+				t.Errorf("library movie IDs = %v, want %v", gotIDs, tc.wantLibraryIDs)
 			}
 		})
 	}

@@ -2,11 +2,14 @@ package tmdb
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"time"
 )
+
+var ErrMovieNotFound = errors.New("movie not found")
 
 type Client struct {
 	apiKey     string
@@ -72,7 +75,7 @@ func (c *Client) GetMovie(movieID int) (Movie, error) {
 	defer response.Body.Close()
 
 	if response.StatusCode == http.StatusNotFound {
-		return Movie{}, fmt.Errorf("no movie with ID %d found", movieID)
+		return Movie{}, fmt.Errorf("movie %d: %w", movieID, ErrMovieNotFound)
 	}
 	if response.StatusCode != http.StatusOK {
 		return Movie{}, fmt.Errorf("get movie request failed with status: %s", response.Status)

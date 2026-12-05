@@ -72,7 +72,12 @@ func run() error {
 	defer lib.Close()
 
 	if serve {
-		server := api.NewServer(lib)
+		token, err := getToken()
+		if err != nil {
+			return err
+		}
+		client := tmdb.NewClient(token)
+		server := api.NewServer(lib, client)
 		fmt.Printf("Listening on http://%s\n", addr)
 		return http.ListenAndServe(addr, server)
 	}

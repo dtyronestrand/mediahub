@@ -1,6 +1,7 @@
 package tmdb
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -113,6 +114,7 @@ func TestGetMovie(t *testing.T) {
 		body            string
 		wantMovie       Movie
 		wantErr         bool
+		wantErrIs       error
 		wantErrContains string
 	}{
 		{
@@ -128,7 +130,8 @@ func TestGetMovie(t *testing.T) {
 			statusCode:      http.StatusNotFound,
 			body:            `{"status_code": 34, "status_message": "The resource you requested could not be found."}`,
 			wantErr:         true,
-			wantErrContains: "no movie with ID 999999 found",
+			wantErrIs:       ErrMovieNotFound,
+			wantErrContains: "movie 999999",
 		},
 		{
 			name:       "unauthorized",
@@ -162,6 +165,9 @@ func TestGetMovie(t *testing.T) {
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("Expected an error, got nil")
+				}
+				if tt.wantErrIs != nil && !errors.Is(err, tt.wantErrIs) {
+					t.Errorf("Expected error matching %v, got %v", tt.wantErrIs, err)
 				}
 				if tt.wantErrContains != "" && !strings.Contains(err.Error(), tt.wantErrContains) {
 					t.Errorf("Expected error containing %q, got %q", tt.wantErrContains, err.Error())

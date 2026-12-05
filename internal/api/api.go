@@ -9,8 +9,12 @@ import (
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
+type movieFetcher interface {
+	GetMovie(movieID int) (tmdb.Movie, error)
+}
 type movieResponse struct {
 	TMDBID    int       `json:"tmdbId"`
 	Title     string    `json:"title"`
@@ -21,16 +25,23 @@ type movieResponse struct {
 
 type Server struct {
 	movieLibrary *library.Library
+	fetcher      movieFetcher
 	mux          *http.ServeMux
 }
 
-func NewServer(movieLibrary *library.Library) *Server {
+type addMovieRequest struct {
+	TMDBID int `json:"tmdbId"`
+}
+
+func NewServer(movieLibrary *library.Library, fetcher movieFetcher) *Server {
 	s := &Server{
 		movieLibrary: movieLibrary,
+		fetcher:      fetcher,
 		mux:          http.NewServeMux(),
 	}
 	s.mux.HandleFunc("GET /api/movies", s.handleListMovies)
 	s.mux.HandleFunc("DELETE /api/movies/{tmdbId}", s.handleDeleteMovie)
+	s.mux.HandleFunc("POST /api/movies", s.handleAddMovie)
 	return s
 }
 
@@ -39,7 +50,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) handleDeleteMovie(w http.ResponseWriter, r *http.Request) {
 	// Extract the TMDB ID from the URL path
-	tmdbIDStr := r.URL.Path[len("/api/movies/"):]
+	tmdbIDStr := r.PathValue("tmdbId")
 	tmdbID, err := strconv.Atoi(tmdbIDStr)
 	if err != nil {
 		http.Error(w, "Invalid TMDB ID", http.StatusBadRequest)
@@ -82,6 +93,62 @@ func (s *Server) handleListMovies(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+
+func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
+	var body addMovieRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, `request body must be JSON like {"tmdbId": 12345}`, http.StatusBadRequest)
+		return
+	}
+	if body.TMDBID <= 0 {
+		http.Error(w, "TMDB ID must be a positive number", http.StatusBadRequest)
+		return
+	}
+
+	var tmdbMovie tmdb.Movie
+	var err error
+	tmdbMovie, err = s.fetcher.GetMovie(body.TMDBID)
+	if errors.Is(err, tmdb.ErrMovieNotFound) {
+		http.Error(w, "Movie not found in TMDB", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("fetching movie %d: %v", body.TMDBID, err)
+		http.Error(w, "Failed to fetch movie", http.StatusBadGateway)
+		return
+	}
+
+	var movie library.Movie = library.Movie{
+		TMDBID:    tmdbMovie.ID,
+		Title:     tmdbMovie.Title,
+		Year:      tmdbMovie.Year(),
+		AddedOn:   time.Now().UTC(),
+		Monitored: true,
+	}
+
+	err = s.movieLibrary.Add(movie)
+	if errors.Is(err, library.ErrAlreadyExists) {
+		http.Error(w, "Movie already exists in the library", http.StatusConflict)
+		return
+	}
+	if err != nil {
+		log.Printf("adding movie %d: %v", body.TMDBID, err)
+		http.Error(w, "Failed to add movie", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	if err := json.NewEncoder(w).Encode(movieResponse{
+		TMDBID:    movie.TMDBID,
+		Title:     movie.Title,
+		Year:      movie.Year,
+		AddedOn:   movie.AddedOn,
+		Monitored: movie.Monitored,
+	}); err != nil {
 		log.Printf("writing response: %v", err)
 	}
 }
