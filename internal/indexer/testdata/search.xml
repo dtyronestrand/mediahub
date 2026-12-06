@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>My Indexer</title>
+    <item>
+      <title>Dune.1984.1080p.BluRay.x264-GROUP</title>
+      <guid>https://indexer.example/details/1001</guid>
+      <link>https://indexer.example/download/1001.torrent</link>
+      <size>10522669875</size>
+      <pubDate>Sat, 14 Mar 2026 18:22:05 +0000</pubDate>
+      <enclosure url="https://indexer.example/download/1001.torrent" length="10522669875" type="application/x-bittorrent"/>
+      <torznab:attr name="seeders" value="52"/>
+      <torznab:attr name="peers" value="60"/>
+      <torznab:attr name="imdbid" value="0087182"/>
+    </item>
+    <item>
+      <title>Dune.1984.2160p.UHD.BluRay.x265-OTHER</title>
+      <guid>https://indexer.example/details/1002</guid>
+      <link>https://indexer.example/download/1002.torrent</link>
+      <size>40909380198</size>
+      <pubDate>Tue, 02 Dec 2025 07:05:41 +0000</pubDate>
+      <enclosure url="https://indexer.example/download/1002.torrent" length="40909380198" type="application/x-bittorrent"/>
+      <torznab:attr name="seeders" value="11"/>
+      <torznab:attr name="peers" value="14"/>
+    </item>
+  </channel>
+</rss>
