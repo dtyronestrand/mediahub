@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
@@ -14,6 +15,7 @@ import (
 
 type movieFetcher interface {
 	GetMovie(movieID int) (tmdb.Movie, error)
+	SearchMovies(searchTerm string) ([]tmdb.Movie, error)
 }
 type movieResponse struct {
 	TMDBID    int       `json:"tmdbId"`
@@ -22,7 +24,12 @@ type movieResponse struct {
 	AddedOn   time.Time `json:"addedOn"`
 	Monitored bool      `json:"monitored"`
 }
-
+type searchResultResponse struct {
+	TMDBID    int    `json:"tmdbId"`
+	Title     string `json:"title"`
+	Year      int    `json:"year"`
+	InLibrary bool   `json:"inLibrary"`
+}
 type Server struct {
 	movieLibrary *library.Library
 	fetcher      movieFetcher
@@ -42,6 +49,7 @@ func NewServer(movieLibrary *library.Library, fetcher movieFetcher) *Server {
 	s.mux.HandleFunc("GET /api/movies", s.handleListMovies)
 	s.mux.HandleFunc("DELETE /api/movies/{tmdbId}", s.handleDeleteMovie)
 	s.mux.HandleFunc("POST /api/movies", s.handleAddMovie)
+	s.mux.HandleFunc("GET /api/search", s.handleSearchMovies)
 	return s
 }
 
@@ -81,13 +89,7 @@ func (s *Server) handleListMovies(w http.ResponseWriter, r *http.Request) {
 
 	response := make([]movieResponse, 0, len(movies))
 	for _, movie := range movies {
-		response = append(response, movieResponse{
-			TMDBID:    movie.TMDBID,
-			Title:     movie.Title,
-			Year:      movie.Year,
-			AddedOn:   movie.AddedOn,
-			Monitored: movie.Monitored,
-		})
+		response = append(response, toMovieResponse(movie))
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -142,13 +144,57 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	if err := json.NewEncoder(w).Encode(movieResponse{
+	if err := json.NewEncoder(w).Encode(toMovieResponse(movie)); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+func (s *Server) handleSearchMovies(w http.ResponseWriter, r *http.Request) {
+	var searchTerm string = r.URL.Query().Get("q")
+	if strings.TrimSpace(searchTerm) == "" {
+		http.Error(w, "Missing search query parameter", http.StatusBadRequest)
+		return
+	}
+	tmdbMovies, err := s.fetcher.SearchMovies(searchTerm)
+	if err != nil {
+		log.Printf("searching movies: %v", err)
+		http.Error(w, "Failed to search movies", http.StatusBadGateway)
+		return
+	}
+
+	var savedMovies []library.Movie
+	savedMovies, err = s.movieLibrary.List()
+	if err != nil {
+		log.Printf("listing saved movies: %v", err)
+		http.Error(w, "Failed to list saved movies", http.StatusInternalServerError)
+		return
+	}
+	var savedIDs map[int]bool = make(map[int]bool, len(savedMovies))
+	for _, movie := range savedMovies {
+		savedIDs[movie.TMDBID] = true
+	}
+
+	var response []searchResultResponse = make([]searchResultResponse, 0, len(tmdbMovies))
+	for _, tmdbMovie := range tmdbMovies {
+		response = append(response, searchResultResponse{
+			TMDBID:    tmdbMovie.ID,
+			Title:     tmdbMovie.Title,
+			Year:      tmdbMovie.Year(),
+			InLibrary: savedIDs[tmdbMovie.ID],
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+func toMovieResponse(movie library.Movie) movieResponse {
+	return movieResponse{
 		TMDBID:    movie.TMDBID,
 		Title:     movie.Title,
 		Year:      movie.Year,
 		AddedOn:   movie.AddedOn,
 		Monitored: movie.Monitored,
-	}); err != nil {
-		log.Printf("writing response: %v", err)
 	}
 }

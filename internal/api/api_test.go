@@ -212,9 +212,12 @@ func TestDeleteMovie(t *testing.T) {
 }
 
 type stubMovieFetcher struct {
-	movies map[int]tmdb.Movie
-	err    error
-	calls  int
+	movies        map[int]tmdb.Movie
+	searchResults []tmdb.Movie
+	err           error
+	calls         int
+	searchCalls   int
+	lastQuery     string
 }
 
 func (f *stubMovieFetcher) GetMovie(movieID int) (tmdb.Movie, error) {
@@ -227,6 +230,15 @@ func (f *stubMovieFetcher) GetMovie(movieID int) (tmdb.Movie, error) {
 		return tmdb.Movie{}, fmt.Errorf("movie %d: %w", movieID, tmdb.ErrMovieNotFound)
 	}
 	return movie, nil
+}
+
+func (f *stubMovieFetcher) SearchMovies(searchTerm string) ([]tmdb.Movie, error) {
+	f.searchCalls++
+	f.lastQuery = searchTerm
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.searchResults, nil
 }
 
 func TestAddMovie(t *testing.T) {
@@ -360,6 +372,149 @@ func TestAddMovie(t *testing.T) {
 			}
 			if !slices.Equal(gotIDs, tc.wantLibraryIDs) {
 				t.Errorf("library movie IDs = %v, want %v", gotIDs, tc.wantLibraryIDs)
+			}
+		})
+	}
+}
+
+func TestSearchMovies(t *testing.T) {
+	tests := []struct {
+		name            string
+		target          string
+		searchResults   []tmdb.Movie
+		fetcherErr      error
+		wantStatus      int
+		wantSearchCalls int
+		wantQuery       string
+		wantResults     []searchResultResponse
+		wantRawBody     string
+	}{
+		{
+			name:   "results with mixed library membership",
+			target: "/api/movies/search?q=dune",
+			searchResults: []tmdb.Movie{
+				{ID: 841, Title: "Dune", ReleaseDate: "1984-12-14"},
+				{ID: 438631, Title: "Dune", ReleaseDate: "2021-09-15"},
+				{ID: 693134, Title: "Dune: Part Two", ReleaseDate: "2024-02-27"},
+			},
+			wantStatus:      http.StatusOK,
+			wantSearchCalls: 1,
+			wantQuery:       "dune",
+			wantResults: []searchResultResponse{
+				{TMDBID: 841, Title: "Dune", Year: 1984, InLibrary: true},
+				{TMDBID: 438631, Title: "Dune", Year: 2021, InLibrary: false},
+				{TMDBID: 693134, Title: "Dune: Part Two", Year: 2024, InLibrary: true},
+			},
+		},
+		{
+			name:            "missing q parameter",
+			target:          "/api/movies/search",
+			wantStatus:      http.StatusBadRequest,
+			wantSearchCalls: 0,
+		},
+		{
+			name:            "q is only spaces",
+			target:          "/api/movies/search?q=%20%20%20",
+			wantStatus:      http.StatusBadRequest,
+			wantSearchCalls: 0,
+		},
+		{
+			name:            "TMDB error",
+			target:          "/api/movies/search?q=dune",
+			fetcherErr:      errors.New("connection refused"),
+			wantStatus:      http.StatusBadGateway,
+			wantSearchCalls: 1,
+			wantQuery:       "dune",
+		},
+		{
+			name:            "zero results",
+			target:          "/api/movies/search?q=nonexistent",
+			searchResults:   nil,
+			wantStatus:      http.StatusOK,
+			wantSearchCalls: 1,
+			wantQuery:       "nonexistent",
+			wantRawBody:     "[]",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lib := openTestLibrary(t)
+			seed := []library.Movie{
+				{
+					TMDBID:    841,
+					Title:     "Dune",
+					Year:      1984,
+					AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+					Monitored: true,
+				},
+				{
+					TMDBID:    693134,
+					Title:     "Dune: Part Two",
+					Year:      2024,
+					AddedOn:   time.Date(2025, 4, 20, 14, 0, 0, 0, time.UTC),
+					Monitored: true,
+				},
+			}
+			for _, m := range seed {
+				if err := lib.Add(m); err != nil {
+					t.Fatalf("lib.Add(%q) error = %v", m.Title, err)
+				}
+			}
+
+			fetcher := &stubMovieFetcher{
+				searchResults: tc.searchResults,
+				err:           tc.fetcherErr,
+			}
+
+			server := NewServer(lib, fetcher)
+			req := httptest.NewRequest(http.MethodGet, tc.target, nil)
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("GET %s status = %d, want %d (body: %q)", tc.target, rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if fetcher.searchCalls != tc.wantSearchCalls {
+				t.Errorf("fetcher.SearchMovies calls = %d, want %d", fetcher.searchCalls, tc.wantSearchCalls)
+			}
+			if tc.wantSearchCalls > 0 && fetcher.lastQuery != tc.wantQuery {
+				t.Errorf("fetcher.SearchMovies query = %q, want %q", fetcher.lastQuery, tc.wantQuery)
+			}
+
+			if tc.wantRawBody != "" {
+				if got := rec.Header().Get("Content-Type"); got != "application/json" {
+					t.Errorf("Content-Type = %q, want %q", got, "application/json")
+				}
+				if body := strings.TrimSpace(rec.Body.String()); body != tc.wantRawBody {
+					t.Errorf("body = %q, want %q", body, tc.wantRawBody)
+				}
+			}
+
+			if tc.wantResults != nil {
+				if got := rec.Header().Get("Content-Type"); got != "application/json" {
+					t.Errorf("Content-Type = %q, want %q", got, "application/json")
+				}
+
+				body := rec.Body.Bytes()
+
+				var raw []map[string]any
+				if err := json.Unmarshal(body, &raw); err != nil {
+					t.Fatalf("decoding raw response: %v", err)
+				}
+				for i, item := range raw {
+					if _, ok := item["inLibrary"]; !ok {
+						t.Errorf("result[%d] missing json field %q: %v", i, "inLibrary", item)
+					}
+				}
+
+				var got []searchResultResponse
+				if err := json.Unmarshal(body, &got); err != nil {
+					t.Fatalf("decoding response: %v", err)
+				}
+				if !slices.Equal(got, tc.wantResults) {
+					t.Errorf("GET %s = %+v, want %+v", tc.target, got, tc.wantResults)
+				}
 			}
 		})
 	}
