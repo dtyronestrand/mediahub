@@ -391,7 +391,7 @@ func TestSearchMovies(t *testing.T) {
 	}{
 		{
 			name:   "results with mixed library membership",
-			target: "/api/movies/search?q=dune",
+			target: "/api/search?q=dune",
 			searchResults: []tmdb.Movie{
 				{ID: 841, Title: "Dune", ReleaseDate: "1984-12-14"},
 				{ID: 438631, Title: "Dune", ReleaseDate: "2021-09-15"},
@@ -408,19 +408,19 @@ func TestSearchMovies(t *testing.T) {
 		},
 		{
 			name:            "missing q parameter",
-			target:          "/api/movies/search",
+			target:          "/api/search",
 			wantStatus:      http.StatusBadRequest,
 			wantSearchCalls: 0,
 		},
 		{
 			name:            "q is only spaces",
-			target:          "/api/movies/search?q=%20%20%20",
+			target:          "/api/search?q=%20%20%20",
 			wantStatus:      http.StatusBadRequest,
 			wantSearchCalls: 0,
 		},
 		{
 			name:            "TMDB error",
-			target:          "/api/movies/search?q=dune",
+			target:          "/api/search?q=dune",
 			fetcherErr:      errors.New("connection refused"),
 			wantStatus:      http.StatusBadGateway,
 			wantSearchCalls: 1,
@@ -428,7 +428,7 @@ func TestSearchMovies(t *testing.T) {
 		},
 		{
 			name:            "zero results",
-			target:          "/api/movies/search?q=nonexistent",
+			target:          "/api/search?q=nonexistent",
 			searchResults:   nil,
 			wantStatus:      http.StatusOK,
 			wantSearchCalls: 1,
