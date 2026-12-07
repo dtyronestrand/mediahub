@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -163,6 +164,50 @@ func TestParseTorznabResponseErrors(t *testing.T) {
 	}
 }
 
+func TestParseTorznabResponseErrorDocument(t *testing.T) {
+	input := `<?xml version="1.0" encoding="UTF-8"?>
+<error code="100" description="Incorrect user credentials"/>`
+
+	results, err := ParseTorznabResponse(strings.NewReader(input))
+	if err == nil {
+		t.Fatal("ParseTorznabResponse() error = nil, want *APIError")
+	}
+	if results != nil {
+		t.Errorf("ParseTorznabResponse() results = %+v, want nil", results)
+	}
+
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("ParseTorznabResponse() error = %T (%v), want *APIError", err, err)
+	}
+	if apiErr.Code != 100 {
+		t.Errorf("Code = %d, want 100", apiErr.Code)
+	}
+	if apiErr.Message != "Incorrect user credentials" {
+		t.Errorf("Message = %q, want %q", apiErr.Message, "Incorrect user credentials")
+	}
+}
+
+func TestParseTorznabResponseUnexpectedRoot(t *testing.T) {
+	input := `<?xml version="1.0" encoding="UTF-8"?><html><body>not torznab</body></html>`
+
+	results, err := ParseTorznabResponse(strings.NewReader(input))
+	if err == nil {
+		t.Fatal("ParseTorznabResponse() error = nil, want non-nil error")
+	}
+	if results != nil {
+		t.Errorf("ParseTorznabResponse() results = %+v, want nil", results)
+	}
+
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		t.Errorf("ParseTorznabResponse() error matched *APIError (%+v), want unexpected root error", apiErr)
+	}
+	if !strings.Contains(err.Error(), "unexpected root element <html>") {
+		t.Errorf("ParseTorznabResponse() error = %q, want unexpected root element message", err.Error())
+	}
+}
+
 func TestClientSearchSuccess(t *testing.T) {
 	body, err := os.ReadFile("testdata/search.xml")
 	if err != nil {
@@ -268,5 +313,35 @@ func TestClientSearchErrorDoesNotLeakAPIKey(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), apiKey) {
 		t.Errorf("Search() error %q contains API key %q", err.Error(), apiKey)
+	}
+}
+
+func TestClientSearchHTTP200APIError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Incorrect user credentials"/>`))
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "bad-api-key")
+
+	results, err := client.Search("Dune")
+	if err == nil {
+		t.Fatal("Search() error = nil, want *APIError")
+	}
+	if results != nil {
+		t.Errorf("Search() results = %+v, want nil", results)
+	}
+
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("Search() error = %T (%v), want *APIError", err, err)
+	}
+	if apiErr.Code != 100 {
+		t.Errorf("Code = %d, want 100", apiErr.Code)
+	}
+	if apiErr.Message != "Incorrect user credentials" {
+		t.Errorf("Message = %q, want %q", apiErr.Message, "Incorrect user credentials")
 	}
 }

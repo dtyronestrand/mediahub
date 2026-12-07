@@ -12,15 +12,22 @@ import (
 	"time"
 )
 
-type rssDocument struct {
-	Items []rssItem `xml:"channel>item"`
-}
 type Client struct {
-	BaseURL    string
-	APIKey     string
-	HTTPClient *http.Client
+	baseURL    string
+	apiKey     string
+	httpClient *http.Client
+}
+type APIError struct {
+	Code    int
+	Message string
 }
 
+type torznabDocument struct {
+	XMLName      xml.Name
+	Items        []rssItem `xml:"channel>item"`
+	ErrorCode    int       `xml:"code,attr"`
+	ErrorMessage string    `xml:"description,attr"`
+}
 type rssItem struct {
 	Title     string       `xml:"title"`
 	GUID      string       `xml:"guid"`
@@ -50,14 +57,28 @@ type SearchResult struct {
 	Peers       int
 }
 
+func (e *APIError) Error() string {
+	return fmt.Sprintf("torznab error: code %d, message: %s", e.Code, e.Message)
+}
 func ParseTorznabResponse(reader io.Reader) ([]SearchResult, error) {
-	var rss rssDocument
-	if err := xml.NewDecoder(reader).Decode(&rss); err != nil {
+	var document torznabDocument
+	if err := xml.NewDecoder(reader).Decode(&document); err != nil {
 		return nil, fmt.Errorf("decoding torznab response: %w", err)
 	}
 
-	results := make([]SearchResult, 0, len(rss.Items))
-	for _, item := range rss.Items {
+	switch document.XMLName.Local {
+	case "rss":
+	case "error":
+		return nil, &APIError{
+			Code:    document.ErrorCode,
+			Message: document.ErrorMessage,
+		}
+	default:
+		return nil, fmt.Errorf("unexpected root element <%s>", document.XMLName.Local)
+	}
+
+	results := make([]SearchResult, 0, len(document.Items))
+	for _, item := range document.Items {
 		result, err := toSearchResult(item)
 		if err != nil {
 			return nil, fmt.Errorf("item %q: %w", item.Title, err)
@@ -114,9 +135,9 @@ func optionalInt(attrByName map[string]string, name string) (int, error) {
 
 func NewClient(baseURL string, apiKey string) *Client {
 	return &Client{
-		BaseURL:    baseURL,
-		APIKey:     apiKey,
-		HTTPClient: &http.Client{Timeout: 30 * time.Second},
+		baseURL:    strings.TrimSuffix(baseURL, "/"),
+		apiKey:     apiKey,
+		httpClient: &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
@@ -125,11 +146,11 @@ func (c *Client) Search(query string) ([]SearchResult, error) {
 	queryParams.Set("t", "search")
 	queryParams.Set("q", query)
 	queryParams.Set("cat", "2000")
-	queryParams.Set("apikey", c.APIKey)
+	queryParams.Set("apikey", c.apiKey)
 
 	var encodedParams string = queryParams.Encode()
-	c.BaseURL = strings.TrimSuffix(c.BaseURL, "/")
-	var searchURL string = c.BaseURL + "/api?" + encodedParams
+
+	var searchURL string = c.baseURL + "/api?" + encodedParams
 
 	request, err := http.NewRequest(http.MethodGet, searchURL, nil)
 	if err != nil {
@@ -137,10 +158,13 @@ func (c *Client) Search(query string) ([]SearchResult, error) {
 	}
 	request.Header.Set("Accept", "application/xml")
 
-	response, err := c.HTTPClient.Do(request)
-	var urlError *url.Error
-	if errors.As(err, &urlError) {
-		return nil, fmt.Errorf("sending search requestto %s: %w", c.BaseURL, urlError.Err)
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		var urlError *url.Error
+		if errors.As(err, &urlError) {
+			return nil, fmt.Errorf("sending search requestto %s: %w", c.baseURL, urlError.Err)
+		}
+		return nil, fmt.Errorf("sending search request to %s failed", c.baseURL)
 	}
 	defer response.Body.Close()
 
