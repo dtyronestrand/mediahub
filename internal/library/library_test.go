@@ -204,3 +204,48 @@ func TestRemoveNonexistent(t *testing.T) {
 		t.Errorf("remaining movie TMDBID = %d, want %d", movies[0].TMDBID, movie.TMDBID)
 	}
 }
+
+func TestGet(t *testing.T) {
+	library := openTestLibrary(t)
+
+	want := Movie{
+		TMDBID:    27205,
+		Title:     "Inception",
+		Year:      2010,
+		AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+		Monitored: true,
+	}
+
+	if err := library.Add(want); err != nil {
+		t.Fatalf("Add() error = %v", err)
+	}
+
+	got, err := library.Get(want.TMDBID)
+	if err != nil {
+		t.Fatalf("Get(%d) error = %v", want.TMDBID, err)
+	}
+	if got.TMDBID != want.TMDBID {
+		t.Errorf("TMDBID = %d, want %d", got.TMDBID, want.TMDBID)
+	}
+	if got.Title != want.Title {
+		t.Errorf("Title = %q, want %q", got.Title, want.Title)
+	}
+	if got.Year != want.Year {
+		t.Errorf("Year = %d, want %d", got.Year, want.Year)
+	}
+	if !got.AddedOn.Equal(want.AddedOn) {
+		t.Errorf("AddedOn = %v, want %v", got.AddedOn, want.AddedOn)
+	}
+	if got.Monitored != want.Monitored {
+		t.Errorf("Monitored = %v, want %v", got.Monitored, want.Monitored)
+	}
+}
+
+func TestGetNonexistent(t *testing.T) {
+	library := openTestLibrary(t)
+
+	_, err := library.Get(99999)
+	if !errors.Is(err, ErrMovieNotFound) {
+		t.Fatalf("Get(99999) error = %v, want %v", err, ErrMovieNotFound)
+	}
+}

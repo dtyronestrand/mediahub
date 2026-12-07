@@ -256,7 +256,7 @@ func TestTotalSize(t *testing.T) {
 	}
 }
 
-func TestGetToken(t *testing.T) {
+func TestGetConfig(t *testing.T) {
 	unsetEnv := func(t *testing.T, key string) {
 		t.Helper()
 		t.Setenv(key, "")
@@ -265,53 +265,73 @@ func TestGetToken(t *testing.T) {
 		}
 	}
 
-	t.Run("from environment variable without .env file", func(t *testing.T) {
+	t.Run("from environment variables without .env file", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		unsetEnv(t, "ENV_FILE")
 		t.Setenv("TMDB_TOKEN", "cli-token")
+		t.Setenv("INDEXER_URL", "http://indexer.local")
+		t.Setenv("INDEXER_API_KEY", "indexer-key")
 
-		got, err := getToken()
+		got, err := getConfig()
 		if err != nil {
-			t.Fatalf("getToken() unexpected error: %v", err)
+			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
-		if got != "cli-token" {
-			t.Errorf("getToken() = %q, want %q", got, "cli-token")
+		want := Config{
+			TMDBToken:       "cli-token",
+			INDEXER_URL:     "http://indexer.local",
+			INDEXER_API_KEY: "indexer-key",
+		}
+		if got != want {
+			t.Errorf("getConfig() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("environment variable overrides .env file", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Chdir(dir)
-		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\nINDEXER_URL=http://dotenv.local\n"), 0o644); err != nil {
 			t.Fatalf("failed to write .env: %v", err)
 		}
 		unsetEnv(t, "ENV_FILE")
 		t.Setenv("TMDB_TOKEN", "cli-token")
+		unsetEnv(t, "INDEXER_URL")
+		unsetEnv(t, "INDEXER_API_KEY")
 
-		got, err := getToken()
+		got, err := getConfig()
 		if err != nil {
-			t.Fatalf("getToken() unexpected error: %v", err)
+			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
-		if got != "cli-token" {
-			t.Errorf("getToken() = %q, want %q", got, "cli-token")
+		want := Config{
+			TMDBToken:   "cli-token",
+			INDEXER_URL: "http://dotenv.local",
+		}
+		if got != want {
+			t.Errorf("getConfig() = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("falls back to default .env file", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Chdir(dir)
-		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\nINDEXER_URL=http://dotenv.local\nINDEXER_API_KEY=dotenv-key\n"), 0o644); err != nil {
 			t.Fatalf("failed to write .env: %v", err)
 		}
 		unsetEnv(t, "ENV_FILE")
 		unsetEnv(t, "TMDB_TOKEN")
+		unsetEnv(t, "INDEXER_URL")
+		unsetEnv(t, "INDEXER_API_KEY")
 
-		got, err := getToken()
+		got, err := getConfig()
 		if err != nil {
-			t.Fatalf("getToken() unexpected error: %v", err)
+			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
-		if got != "dotenv-token" {
-			t.Errorf("getToken() = %q, want %q", got, "dotenv-token")
+		want := Config{
+			TMDBToken:       "dotenv-token",
+			INDEXER_URL:     "http://dotenv.local",
+			INDEXER_API_KEY: "dotenv-key",
+		}
+		if got != want {
+			t.Errorf("getConfig() = %+v, want %+v", got, want)
 		}
 	})
 
@@ -324,13 +344,16 @@ func TestGetToken(t *testing.T) {
 		}
 		t.Setenv("ENV_FILE", customEnv)
 		unsetEnv(t, "TMDB_TOKEN")
+		unsetEnv(t, "INDEXER_URL")
+		unsetEnv(t, "INDEXER_API_KEY")
 
-		got, err := getToken()
+		got, err := getConfig()
 		if err != nil {
-			t.Fatalf("getToken() unexpected error: %v", err)
+			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
-		if got != "custom-token" {
-			t.Errorf("getToken() = %q, want %q", got, "custom-token")
+		want := Config{TMDBToken: "custom-token"}
+		if got != want {
+			t.Errorf("getConfig() = %+v, want %+v", got, want)
 		}
 	})
 
@@ -339,24 +362,27 @@ func TestGetToken(t *testing.T) {
 		t.Chdir(dir)
 		t.Setenv("ENV_FILE", filepath.Join(dir, "missing.env"))
 		unsetEnv(t, "TMDB_TOKEN")
+		unsetEnv(t, "INDEXER_URL")
+		unsetEnv(t, "INDEXER_API_KEY")
 
-		if _, err := getToken(); err == nil {
-			t.Fatal("getToken() succeeded, want error")
+		if _, err := getConfig(); err == nil {
+			t.Fatal("getConfig() succeeded, want error")
 		}
 	})
 
-	t.Run("errors when token is not set anywhere", func(t *testing.T) {
+	t.Run("returns empty config when variables are not set anywhere", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		unsetEnv(t, "ENV_FILE")
 		unsetEnv(t, "TMDB_TOKEN")
+		unsetEnv(t, "INDEXER_URL")
+		unsetEnv(t, "INDEXER_API_KEY")
 
-		_, err := getToken()
-		if err == nil {
-			t.Fatal("getToken() succeeded, want error")
+		got, err := getConfig()
+		if err != nil {
+			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
-		want := "TMDB_TOKEN environment variable is not set"
-		if err.Error() != want {
-			t.Errorf("getToken() error = %q, want %q", err.Error(), want)
+		if got != (Config{}) {
+			t.Errorf("getConfig() = %+v, want zero Config", got)
 		}
 	})
 }

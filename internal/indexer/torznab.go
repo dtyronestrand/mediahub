@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -81,7 +82,8 @@ func ParseTorznabResponse(reader io.Reader) ([]SearchResult, error) {
 	for _, item := range document.Items {
 		result, err := toSearchResult(item)
 		if err != nil {
-			return nil, fmt.Errorf("item %q: %w", item.Title, err)
+			log.Printf("skipping item %q: %v", item.Title, err)
+			continue
 		}
 		results = append(results, result)
 	}

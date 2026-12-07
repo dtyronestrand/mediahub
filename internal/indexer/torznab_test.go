@@ -99,68 +99,113 @@ func TestParseTorznabResponseEmptyChannel(t *testing.T) {
 	}
 }
 
-func TestParseTorznabResponseErrors(t *testing.T) {
+func TestParseTorznabResponseSkipsInvalidItems(t *testing.T) {
+	goodItem := `    <item>
+      <title>Dune.1984.1080p.BluRay.x264-GROUP</title>
+      <guid>https://indexer.example/details/1001</guid>
+      <pubDate>Sat, 14 Mar 2026 18:22:05 +0000</pubDate>
+      <enclosure url="https://indexer.example/download/1001.torrent" length="10522669875" type="application/x-bittorrent"/>
+      <torznab:attr name="seeders" value="52"/>
+      <torznab:attr name="peers" value="60"/>
+    </item>`
+
+	want := SearchResult{
+		Title:       "Dune.1984.1080p.BluRay.x264-GROUP",
+		GUID:        "https://indexer.example/details/1001",
+		DownloadURL: "https://indexer.example/download/1001.torrent",
+		SizeBytes:   10522669875,
+		PublishedAt: time.Date(2026, time.March, 14, 18, 22, 5, 0, time.UTC),
+		Seeders:     52,
+		Peers:       60,
+	}
+
 	tests := []struct {
-		name  string
-		input string
+		name    string
+		badItem string
 	}{
 		{
 			name: "bad pubDate",
-			input: `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
-  <channel>
-    <item>
-      <title>Dune.1984.1080p.BluRay.x264-GROUP</title>
-      <guid>https://indexer.example/details/1001</guid>
+			badItem: `    <item>
+      <title>Bad.PubDate.Release</title>
+      <guid>https://indexer.example/details/9001</guid>
       <pubDate>not a valid date</pubDate>
-      <enclosure url="https://indexer.example/download/1001.torrent" length="10522669875" type="application/x-bittorrent"/>
-    </item>
-  </channel>
-</rss>`,
+      <enclosure url="https://indexer.example/download/9001.torrent" length="1000" type="application/x-bittorrent"/>
+    </item>`,
 		},
 		{
 			name: "non-numeric seeders",
-			input: `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
-  <channel>
-    <item>
-      <title>Dune.1984.1080p.BluRay.x264-GROUP</title>
-      <guid>https://indexer.example/details/1001</guid>
+			badItem: `    <item>
+      <title>Bad.Seeders.Release</title>
+      <guid>https://indexer.example/details/9002</guid>
       <pubDate>Sat, 14 Mar 2026 18:22:05 +0000</pubDate>
-      <enclosure url="https://indexer.example/download/1001.torrent" length="10522669875" type="application/x-bittorrent"/>
+      <enclosure url="https://indexer.example/download/9002.torrent" length="1000" type="application/x-bittorrent"/>
       <torznab:attr name="seeders" value="lots"/>
-    </item>
-  </channel>
-</rss>`,
+    </item>`,
 		},
 		{
 			name: "non-numeric peers",
-			input: `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
-  <channel>
-    <item>
-      <title>Dune.1984.1080p.BluRay.x264-GROUP</title>
-      <guid>https://indexer.example/details/1001</guid>
+			badItem: `    <item>
+      <title>Bad.Peers.Release</title>
+      <guid>https://indexer.example/details/9003</guid>
       <pubDate>Sat, 14 Mar 2026 18:22:05 +0000</pubDate>
-      <enclosure url="https://indexer.example/download/1001.torrent" length="10522669875" type="application/x-bittorrent"/>
+      <enclosure url="https://indexer.example/download/9003.torrent" length="1000" type="application/x-bittorrent"/>
       <torznab:attr name="peers" value="many"/>
-    </item>
-  </channel>
-</rss>`,
-		},
-		{
-			name:  "broken XML",
-			input: `<rss version="2.0"><channel><item><title>unclosed`,
+    </item>`,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParseTorznabResponse(strings.NewReader(tc.input))
-			if err == nil {
-				t.Fatalf("ParseTorznabResponse() error = nil, want non-nil error")
+			input := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+` + tc.badItem + "\n" + goodItem + `
+  </channel>
+</rss>`
+
+			results, err := ParseTorznabResponse(strings.NewReader(input))
+			if err != nil {
+				t.Fatalf("ParseTorznabResponse() error = %v, want nil", err)
+			}
+			if len(results) != 1 {
+				t.Fatalf("len(results) = %d, want 1 (results = %+v)", len(results), results)
+			}
+
+			got := results[0]
+			if got.Title != want.Title {
+				t.Errorf("Title = %q, want %q", got.Title, want.Title)
+			}
+			if got.GUID != want.GUID {
+				t.Errorf("GUID = %q, want %q", got.GUID, want.GUID)
+			}
+			if got.DownloadURL != want.DownloadURL {
+				t.Errorf("DownloadURL = %q, want %q", got.DownloadURL, want.DownloadURL)
+			}
+			if got.SizeBytes != want.SizeBytes {
+				t.Errorf("SizeBytes = %d, want %d", got.SizeBytes, want.SizeBytes)
+			}
+			if !got.PublishedAt.Equal(want.PublishedAt) {
+				t.Errorf("PublishedAt = %v, want %v", got.PublishedAt, want.PublishedAt)
+			}
+			if got.Seeders != want.Seeders {
+				t.Errorf("Seeders = %d, want %d", got.Seeders, want.Seeders)
+			}
+			if got.Peers != want.Peers {
+				t.Errorf("Peers = %d, want %d", got.Peers, want.Peers)
 			}
 		})
+	}
+}
+
+func TestParseTorznabResponseBrokenXML(t *testing.T) {
+	input := `<rss version="2.0"><channel><item><title>unclosed`
+
+	results, err := ParseTorznabResponse(strings.NewReader(input))
+	if err == nil {
+		t.Fatal("ParseTorznabResponse() error = nil, want non-nil error")
+	}
+	if results != nil {
+		t.Errorf("ParseTorznabResponse() results = %+v, want nil", results)
 	}
 }
 

@@ -57,7 +57,20 @@ func Open(filePath string) (*Library, error) {
 
 	return &Library{database: database}, nil
 }
-
+func (l *Library) Get(tmdbID int) (Movie, error) {
+	var movie Movie
+	err := l.database.QueryRow(
+		"SELECT tmdb_id, title, year, added_at, monitored FROM movies WHERE tmdb_id = ?",
+		tmdbID,
+	).Scan(&movie.TMDBID, &movie.Title, &movie.Year, &movie.AddedOn, &movie.Monitored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Movie{}, fmt.Errorf("movie %d: %w", tmdbID, ErrMovieNotFound)
+	}
+	if err != nil {
+		return Movie{}, fmt.Errorf("getting movie %d: %w", tmdbID, err)
+	}
+	return movie, nil
+}
 func (l *Library) Add(movie Movie) error {
 	if movie.AddedOn.IsZero() {
 		movie.AddedOn = time.Now()
