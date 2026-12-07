@@ -1,6 +1,8 @@
 package indexer
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -131,6 +133,21 @@ func TestParseTorznabResponseErrors(t *testing.T) {
 </rss>`,
 		},
 		{
+			name: "non-numeric peers",
+			input: `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <item>
+      <title>Dune.1984.1080p.BluRay.x264-GROUP</title>
+      <guid>https://indexer.example/details/1001</guid>
+      <pubDate>Sat, 14 Mar 2026 18:22:05 +0000</pubDate>
+      <enclosure url="https://indexer.example/download/1001.torrent" length="10522669875" type="application/x-bittorrent"/>
+      <torznab:attr name="peers" value="many"/>
+    </item>
+  </channel>
+</rss>`,
+		},
+		{
 			name:  "broken XML",
 			input: `<rss version="2.0"><channel><item><title>unclosed`,
 		},
@@ -143,5 +160,113 @@ func TestParseTorznabResponseErrors(t *testing.T) {
 				t.Fatalf("ParseTorznabResponse() error = nil, want non-nil error")
 			}
 		})
+	}
+}
+
+func TestClientSearchSuccess(t *testing.T) {
+	body, err := os.ReadFile("testdata/search.xml")
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v", err)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusOK)
+		w.Write(body)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "test-api-key")
+
+	results, err := client.Search("Dune")
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("len(results) = %d, want 2", len(results))
+	}
+}
+
+func TestClientSearchSendsCorrectRequest(t *testing.T) {
+	var gotMethod, gotPath, gotT, gotQ, gotCat, gotAPIKey, gotAccept string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		query := r.URL.Query()
+		gotT = query.Get("t")
+		gotQ = query.Get("q")
+		gotCat = query.Get("cat")
+		gotAPIKey = query.Get("apikey")
+		gotAccept = r.Header.Get("Accept")
+
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel></channel></rss>`))
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "test-api-key")
+
+	_, err := client.Search("Dune 1984")
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	if gotMethod != http.MethodGet {
+		t.Errorf("Method = %q, want %q", gotMethod, http.MethodGet)
+	}
+	if gotPath != "/api" {
+		t.Errorf("Path = %q, want %q", gotPath, "/api")
+	}
+	if gotT != "search" {
+		t.Errorf("query param t = %q, want %q", gotT, "search")
+	}
+	if gotQ != "Dune 1984" {
+		t.Errorf("query param q = %q, want %q", gotQ, "Dune 1984")
+	}
+	if gotCat != "2000" {
+		t.Errorf("query param cat = %q, want %q", gotCat, "2000")
+	}
+	if gotAPIKey != "test-api-key" {
+		t.Errorf("query param apikey = %q, want %q", gotAPIKey, "test-api-key")
+	}
+	if gotAccept != "application/xml" {
+		t.Errorf("Accept header = %q, want %q", gotAccept, "application/xml")
+	}
+}
+
+func TestClientSearchNon200Status(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "test-api-key")
+
+	results, err := client.Search("Dune")
+	if err == nil {
+		t.Fatalf("Search() error = nil, want non-nil error")
+	}
+	if results != nil {
+		t.Errorf("Search() results = %+v, want nil", results)
+	}
+}
+
+func TestClientSearchErrorDoesNotLeakAPIKey(t *testing.T) {
+	apiKey := "super-secret-api-key"
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	serverURL := server.URL
+	server.Close()
+
+	client := NewClient(serverURL, apiKey)
+
+	_, err := client.Search("Dune")
+	if err == nil {
+		t.Fatalf("Search() error = nil, want non-nil error")
+	}
+	if strings.Contains(err.Error(), apiKey) {
+		t.Errorf("Search() error %q contains API key %q", err.Error(), apiKey)
 	}
 }

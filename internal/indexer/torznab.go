@@ -2,14 +2,23 @@ package indexer
 
 import (
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
 type rssDocument struct {
 	Items []rssItem `xml:"channel>item"`
+}
+type Client struct {
+	BaseURL    string
+	APIKey     string
+	HTTPClient *http.Client
 }
 
 type rssItem struct {
@@ -47,13 +56,11 @@ func ParseTorznabResponse(reader io.Reader) ([]SearchResult, error) {
 		return nil, fmt.Errorf("decoding torznab response: %w", err)
 	}
 
-	var results []SearchResult = make([]SearchResult, 0, len(rss.Items))
+	results := make([]SearchResult, 0, len(rss.Items))
 	for _, item := range rss.Items {
-		var result SearchResult
-		var err error
-		result, err = toSearchResult(item)
+		result, err := toSearchResult(item)
 		if err != nil {
-			return nil, fmt.Errorf("converting item to search result: %w", err)
+			return nil, fmt.Errorf("item %q: %w", item.Title, err)
 		}
 		results = append(results, result)
 	}
@@ -61,32 +68,24 @@ func ParseTorznabResponse(reader io.Reader) ([]SearchResult, error) {
 }
 
 func toSearchResult(item rssItem) (SearchResult, error) {
-	var publishedAt time.Time
-	var err error
-
-	publishedAt, err = time.Parse(time.RFC1123Z, item.PubDate)
+	publishedAt, err := time.Parse(time.RFC1123Z, item.PubDate)
 	if err != nil {
 		return SearchResult{}, fmt.Errorf("parsing pubDate %q: %w", item.PubDate, err)
 	}
 
-	var attrByName map[string]string = make(map[string]string, len(item.Attrs))
+	attrByName := make(map[string]string, len(item.Attrs))
 	for _, attr := range item.Attrs {
 		attrByName[attr.Name] = attr.Value
 	}
 
-	var seeders, peers int
-	if seedersStr, ok := attrByName["seeders"]; ok {
-		seeders, err = strconv.Atoi(seedersStr)
-		if err != nil {
-			return SearchResult{}, fmt.Errorf("parsing seeders %q: %w", seedersStr, err)
-		}
+	seeders, err := optionalInt(attrByName, "seeders")
+	if err != nil {
+		return SearchResult{}, err
 	}
-	if peersStr, ok := attrByName["peers"]; ok {
-		peers, err = strconv.Atoi(peersStr)
-		if err != nil {
-			return SearchResult{}, fmt.Errorf("parsing peers %q: %w", peersStr, err)
-		}
 
+	peers, err := optionalInt(attrByName, "peers")
+	if err != nil {
+		return SearchResult{}, err
 	}
 
 	return SearchResult{
@@ -98,4 +97,56 @@ func toSearchResult(item rssItem) (SearchResult, error) {
 		Seeders:     seeders,
 		Peers:       peers,
 	}, nil
+}
+
+func optionalInt(attrByName map[string]string, name string) (int, error) {
+	valueStr, ok := attrByName[name]
+	if !ok {
+		return 0, nil
+	}
+
+	value, err := strconv.Atoi(valueStr)
+	if err != nil {
+		return 0, fmt.Errorf("parsing %s %q: %w", name, valueStr, err)
+	}
+	return value, nil
+}
+
+func NewClient(baseURL string, apiKey string) *Client {
+	return &Client{
+		BaseURL:    baseURL,
+		APIKey:     apiKey,
+		HTTPClient: &http.Client{Timeout: 30 * time.Second},
+	}
+}
+
+func (c *Client) Search(query string) ([]SearchResult, error) {
+	queryParams := url.Values{}
+	queryParams.Set("t", "search")
+	queryParams.Set("q", query)
+	queryParams.Set("cat", "2000")
+	queryParams.Set("apikey", c.APIKey)
+
+	var encodedParams string = queryParams.Encode()
+	c.BaseURL = strings.TrimSuffix(c.BaseURL, "/")
+	var searchURL string = c.BaseURL + "/api?" + encodedParams
+
+	request, err := http.NewRequest(http.MethodGet, searchURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("building search request failed: %w", err)
+	}
+	request.Header.Set("Accept", "application/xml")
+
+	response, err := c.HTTPClient.Do(request)
+	var urlError *url.Error
+	if errors.As(err, &urlError) {
+		return nil, fmt.Errorf("sending search requestto %s: %w", c.BaseURL, urlError.Err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("search request failed with status: %s", response.Status)
+	}
+
+	return ParseTorznabResponse(response.Body)
 }
