@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"net/http"
@@ -112,7 +113,7 @@ func toSearchResult(item rssItem) (SearchResult, error) {
 	}
 
 	return SearchResult{
-		Title:       item.Title,
+		Title:       html.UnescapeString(item.Title),
 		GUID:        item.GUID,
 		DownloadURL: item.Enclosure.URL,
 		SizeBytes:   item.Enclosure.Length,

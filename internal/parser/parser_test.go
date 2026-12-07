@@ -313,12 +313,37 @@ func TestParser(t *testing.T) {
 			},
 		},
 		{
+			name:  "source word in title without source in metadata",
+			input: "Charlotte's.Web.2006.720p.x264-GRP",
+			want: Release{
+				Title:      "Charlotte's Web",
+				Year:       2006,
+				Resolution: "720p",
+				Source:     "",
+				Codec:      "H.264",
+				Group:      "GRP",
+			},
+		},
+		{
+			name:  "DVD in title without source in metadata",
+			input: "The.DVD.Murders.2012.720p.x264-GRP",
+			want: Release{
+				Title:      "The DVD Murders",
+				Year:       2012,
+				Resolution: "720p",
+				Source:     "",
+				Codec:      "H.264",
+				Group:      "GRP",
+			},
+		},
+		{
+			// Known limitation: source before year is not parsed so title words like "Web" or "DVD" aren't stripped.
 			name:  "source before year",
 			input: "Dune.Dvd.1984.NL.Sub.Optional",
 			want: Release{
-				Title:  "Dune",
+				Title:  "Dune Dvd",
 				Year:   1984,
-				Source: "DVD",
+				Source: "",
 			},
 		},
 	}

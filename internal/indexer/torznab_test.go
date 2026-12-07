@@ -79,6 +79,32 @@ func TestParseTorznabResponseMissingSeedersAndPeers(t *testing.T) {
 	}
 }
 
+func TestParseTorznabResponseUnescapesHTMLTitle(t *testing.T) {
+	input := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <item>
+      <title>DUNE (1984) &amp;amp; Xtras BluRay 1080p</title>
+      <guid>https://indexer.example/details/1002</guid>
+      <pubDate>Sat, 14 Mar 2026 18:22:05 +0000</pubDate>
+      <enclosure url="https://indexer.example/download/1002.torrent" length="1000" type="application/x-bittorrent"/>
+    </item>
+  </channel>
+</rss>`
+
+	results, err := ParseTorznabResponse(strings.NewReader(input))
+	if err != nil {
+		t.Fatalf("ParseTorznabResponse() error = %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("len(results) = %d, want 1", len(results))
+	}
+	want := "DUNE (1984) & Xtras BluRay 1080p"
+	if results[0].Title != want {
+		t.Errorf("Title = %q, want %q", results[0].Title, want)
+	}
+}
+
 func TestParseTorznabResponseEmptyChannel(t *testing.T) {
 	input := `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">

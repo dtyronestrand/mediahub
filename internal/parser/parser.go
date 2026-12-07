@@ -9,6 +9,7 @@ import (
 )
 
 // Known limitations: Source word in title with no resolution or year in name will get mixed up
+// Source before year/resolution is not parsed (kept in title to avoid stripping title words like "Web" or "DVD")
 // Groupnames with hyphens not parsed correctly
 // REMUX, HDR, audio, and PROPER/REPACk aren't parsed
 type Release struct {
@@ -66,34 +67,24 @@ func ParseRelease(name string) Release {
 
 	name = stripVideoExt(name)
 	titleEnd := len(name)
-	metaStart := 0
+	meta := name
 
 	if year, start, end, ok := findYear(name); ok {
 		rel.Year = year
 		titleEnd = start
-		metaStart = end
+		meta = name[end:]
 	}
 
 	if res, start, end, ok := findResolution(name); ok {
 		rel.Resolution = res
 		if start < titleEnd {
 			titleEnd = start
-			metaStart = end
+			meta = name[end:]
 		}
 	}
 
-	meta := name[metaStart:]
-	source, sourceStart, sourceEnd := findSource(meta)
-	if source != "" {
-		rel.Source = source
-		if absStart := metaStart + sourceStart; absStart > 0 && absStart < titleEnd {
-			titleEnd = absStart
-		}
-	} else if src, start, _ := findSource(name[:titleEnd]); src != "" && start > 0 {
-		rel.Source = src
-		titleEnd = start
-	}
-
+	source, sourceEnd := findSource(meta)
+	rel.Source = source
 	rel.Codec = findCodec(meta)
 	rel.Group = findGroup(meta, sourceEnd)
 	rel.Title = formatTitle(name[:titleEnd])
@@ -133,12 +124,12 @@ func findResolution(name string) (res string, start, end int, ok bool) {
 	return res, loc[2], loc[3], true
 }
 
-func findSource(s string) (source string, start, end int) {
-	loc := sourceRegex.FindStringSubmatchIndex(s)
+func findSource(meta string) (source string, end int) {
+	loc := sourceRegex.FindStringSubmatchIndex(meta)
 	if len(loc) < 4 {
-		return "", 0, 0
+		return "", 0
 	}
-	return sourceAliases[strings.ToLower(s[loc[2]:loc[3]])], loc[2], loc[3]
+	return sourceAliases[strings.ToLower(meta[loc[2]:loc[3]])], loc[3]
 }
 
 func findCodec(meta string) string {
