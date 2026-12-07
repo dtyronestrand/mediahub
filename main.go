@@ -28,9 +28,9 @@ type VideoFile struct {
 	Release parser.Release
 }
 type Config struct {
-	TMDBToken       string `env:"TMDB_TOKEN"`
-	INDEXER_URL     string `env:"INDEXER_URL"`
-	INDEXER_API_KEY string `env:"INDEXER_API_KEY"`
+	TMDBToken     string `env:"TMDB_TOKEN"`
+	IndexerURL    string `env:"INDEXER_URL"`
+	IndexerAPIKey string `env:"INDEXER_API_KEY"`
 }
 
 func main() {
@@ -83,12 +83,9 @@ func run() error {
 			}
 			return fmt.Errorf("getting movie from library: %w", err)
 		}
-		cfg, err := getConfig()
+		client, err := newIndexerClient()
 		if err != nil {
 			return err
-		}
-		if cfg.INDEXER_API_KEY == "" || cfg.INDEXER_URL == "" {
-			return errors.New("INDEXER_URL and INDEXER_API_KEY environment variables must be set")
 		}
 
 		searchString := movie.Title
@@ -96,7 +93,6 @@ func run() error {
 			searchString = fmt.Sprintf("%s %d", movie.Title, movie.Year)
 		}
 
-		client := indexer.NewClient(cfg.INDEXER_URL, cfg.INDEXER_API_KEY)
 		results, err := client.Search(searchString)
 		if err != nil {
 			return fmt.Errorf("searching for releases: %w", err)
@@ -119,14 +115,10 @@ func run() error {
 		return nil
 	}
 	if serve {
-		cfg, err := getConfig()
+		client, err := newTMDBClient()
 		if err != nil {
 			return err
 		}
-		if cfg.TMDBToken == "" {
-			return errors.New("TMDB_TOKEN environment variable is not set")
-		}
-		client := tmdb.NewClient(cfg.TMDBToken)
 		server := api.NewServer(lib, client)
 		fmt.Printf("Listening on http://%s\n", addr)
 		return http.ListenAndServe(addr, server)
@@ -148,14 +140,10 @@ func run() error {
 	}
 
 	if addMovie != 0 {
-		cfg, err := getConfig()
+		client, err := newTMDBClient()
 		if err != nil {
 			return err
 		}
-		if cfg.TMDBToken == "" {
-			return errors.New("TMDB_TOKEN environment variable is not set")
-		}
-		client := tmdb.NewClient(cfg.TMDBToken)
 		movie, err := client.GetMovie(addMovie)
 		if err != nil {
 			return fmt.Errorf("getting movie from TMDB: %w", err)
@@ -175,14 +163,10 @@ func run() error {
 		return nil
 	}
 	if searchMovie != "" {
-		cfg, err := getConfig()
+		client, err := newTMDBClient()
 		if err != nil {
 			return err
 		}
-		if cfg.TMDBToken == "" {
-			return errors.New("TMDB_TOKEN environment variable is not set")
-		}
-		client := tmdb.NewClient(cfg.TMDBToken)
 		movies, err := client.SearchMovies(searchMovie)
 		if err != nil {
 			return fmt.Errorf("searching for movies: %w", err)
@@ -193,14 +177,10 @@ func run() error {
 		return nil
 	}
 	if identifyMovie != "" {
-		cfg, err := getConfig()
+		client, err := newTMDBClient()
 		if err != nil {
 			return err
 		}
-		if cfg.TMDBToken == "" {
-			return errors.New("TMDB_TOKEN environment variable is not set")
-		}
-		client := tmdb.NewClient(cfg.TMDBToken)
 		release := parser.ParseRelease(identifyMovie)
 		movies, err := client.SearchMovies(release.Title)
 		if err != nil {
@@ -234,6 +214,28 @@ func run() error {
 		printRelease(file.Release)
 	}
 	return nil
+}
+
+func newTMDBClient() (*tmdb.Client, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.TMDBToken == "" {
+		return nil, errors.New("TMDB_TOKEN environment variable is not set")
+	}
+	return tmdb.NewClient(cfg.TMDBToken), nil
+}
+
+func newIndexerClient() (*indexer.Client, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.IndexerAPIKey == "" || cfg.IndexerURL == "" {
+		return nil, errors.New("INDEXER_URL and INDEXER_API_KEY environment variables must be set")
+	}
+	return indexer.NewClient(cfg.IndexerURL, cfg.IndexerAPIKey), nil
 }
 
 func printRelease(rel parser.Release) {

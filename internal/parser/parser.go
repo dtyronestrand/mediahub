@@ -9,7 +9,7 @@ import (
 )
 
 // Known limitations: Source word in title with no resolution or year in name will get mixed up
-// Groupnames with hyphens or trailing tags not parsed correctly
+// Groupnames with hyphens not parsed correctly
 // REMUX, HDR, audio, and PROPER/REPACk aren't parsed
 type Release struct {
 	Title      string
@@ -23,10 +23,12 @@ type Release struct {
 var codecAliases = map[string]string{
 	"h264":  "H.264",
 	"h.264": "H.264",
+	"h 264": "H.264",
 	"x264":  "H.264",
 	"avc":   "H.264",
 	"h265":  "H.265",
 	"h.265": "H.265",
+	"h 265": "H.265",
 	"x265":  "H.265",
 	"hevc":  "H.265",
 	"av1":   "AV1",
@@ -47,41 +49,51 @@ var sourceAliases = map[string]string{
 	"hdtv":    "HDTV",
 }
 
-const before = `(?:^|[._\s(\[])`
-const after = `(?:$|[._\s)\]-])`
+const before = `(?:^|[._\s()\[\]{}])`
+const after = `(?:$|[._\s()\[\]{}-])`
 
 var resRegex = regexp.MustCompile(`(?i)` + before + `(\d+p|4k|uhd)` + after)
 
 // .* is greedy, so it captures the last year like number in the name, skipping years in the title
 // before is not used in the year regex to ensure titles that are only years stay in the title (i.e. 2012)
-var yearRegex = regexp.MustCompile(`.*[._\s(\[]((?:19|20)\d{2})` + after)
+var yearRegex = regexp.MustCompile(`.*[._\s()\[\]{}]((?:19|20)\d{2})` + after)
 var sourceRegex = aliasRegex(sourceAliases)
 var codecRegex = aliasRegex(codecAliases)
-var groupRegex = regexp.MustCompile(`-([A-Za-z0-9]+)$`)
+var groupRegex = regexp.MustCompile(`-([A-Za-z0-9]+)(?:\s*\[[^\]]*\])*$`)
 
 func ParseRelease(name string) Release {
 	var rel Release
 
 	name = stripVideoExt(name)
 	titleEnd := len(name)
-	meta := name
+	metaStart := 0
 
 	if year, start, end, ok := findYear(name); ok {
 		rel.Year = year
 		titleEnd = start
-		meta = name[end:]
+		metaStart = end
 	}
 
 	if res, start, end, ok := findResolution(name); ok {
 		rel.Resolution = res
 		if start < titleEnd {
 			titleEnd = start
-			meta = name[end:]
+			metaStart = end
 		}
 	}
 
-	source, sourceEnd := findSource(meta)
-	rel.Source = source
+	meta := name[metaStart:]
+	source, sourceStart, sourceEnd := findSource(meta)
+	if source != "" {
+		rel.Source = source
+		if absStart := metaStart + sourceStart; absStart > 0 && absStart < titleEnd {
+			titleEnd = absStart
+		}
+	} else if src, start, _ := findSource(name[:titleEnd]); src != "" && start > 0 {
+		rel.Source = src
+		titleEnd = start
+	}
+
 	rel.Codec = findCodec(meta)
 	rel.Group = findGroup(meta, sourceEnd)
 	rel.Title = formatTitle(name[:titleEnd])
@@ -121,12 +133,12 @@ func findResolution(name string) (res string, start, end int, ok bool) {
 	return res, loc[2], loc[3], true
 }
 
-func findSource(meta string) (source string, end int) {
-	loc := sourceRegex.FindStringSubmatchIndex(meta)
+func findSource(s string) (source string, start, end int) {
+	loc := sourceRegex.FindStringSubmatchIndex(s)
 	if len(loc) < 4 {
-		return "", 0
+		return "", 0, 0
 	}
-	return sourceAliases[strings.ToLower(meta[loc[2]:loc[3]])], loc[3]
+	return sourceAliases[strings.ToLower(s[loc[2]:loc[3]])], loc[2], loc[3]
 }
 
 func findCodec(meta string) string {
@@ -171,7 +183,7 @@ func aliasRegex(aliases map[string]string) *regexp.Regexp {
 }
 
 func formatTitle(title string) string {
-	title = strings.TrimRight(title, " ._-([")
+	title = strings.TrimRight(title, " ._-([{")
 	replacer := strings.NewReplacer(".", " ", "_", " ")
 	title = strings.Join(strings.Fields(replacer.Replace(title)), " ")
 	return title

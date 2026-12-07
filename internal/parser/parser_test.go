@@ -257,6 +257,70 @@ func TestParser(t *testing.T) {
 				Resolution: "1080p",
 			},
 		},
+		{
+			name:  "curly brace separators",
+			input: "Dune 1984{1080p}{Multisubs}--TBS",
+			want: Release{
+				Title:      "Dune",
+				Year:       1984,
+				Resolution: "1080p",
+				Group:      "TBS",
+			},
+		},
+		{
+			name:  "space-separated H 265 codec",
+			input: "Dune 1984 1080p MAX WEB-DL DDP 5 1 H 265-PiRaTeS",
+			want: Release{
+				Title:      "Dune",
+				Year:       1984,
+				Resolution: "1080p",
+				Source:     "WEB-DL",
+				Codec:      "H.265",
+				Group:      "PiRaTeS",
+			},
+		},
+		{
+			name:  "space-separated H 264 codec",
+			input: "Dune 1984 1080p WEB-DL H 264-PiRaTeS",
+			want: Release{
+				Title:      "Dune",
+				Year:       1984,
+				Resolution: "1080p",
+				Source:     "WEB-DL",
+				Codec:      "H.264",
+				Group:      "PiRaTeS",
+			},
+		},
+		{
+			name:  "trailing uploader site tag after group",
+			input: "Dune.1984.TUBI.WEB-DL.AAC.2.0.H.264-PiRaTeS[TGx]",
+			want: Release{
+				Title:  "Dune",
+				Year:   1984,
+				Source: "WEB-DL",
+				Codec:  "H.264",
+				Group:  "PiRaTeS",
+			},
+		},
+		{
+			name:  "trailing site tag with hyphenated source and no group",
+			input: "Parasite.2019.1080p.WEB-DL[rarbg]",
+			want: Release{
+				Title:      "Parasite",
+				Year:       2019,
+				Resolution: "1080p",
+				Source:     "WEB-DL",
+			},
+		},
+		{
+			name:  "source before year",
+			input: "Dune.Dvd.1984.NL.Sub.Optional",
+			want: Release{
+				Title:  "Dune",
+				Year:   1984,
+				Source: "DVD",
+			},
+		},
 	}
 
 	for _, tt := range tests {

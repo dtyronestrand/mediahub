@@ -164,7 +164,7 @@ func (c *Client) Search(query string) ([]SearchResult, error) {
 	if err != nil {
 		var urlError *url.Error
 		if errors.As(err, &urlError) {
-			return nil, fmt.Errorf("sending search requestto %s: %w", c.baseURL, urlError.Err)
+			return nil, fmt.Errorf("sending search request to %s: %w", c.baseURL, urlError.Err)
 		}
 		return nil, fmt.Errorf("sending search request to %s failed", c.baseURL)
 	}

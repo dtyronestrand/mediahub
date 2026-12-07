@@ -277,9 +277,9 @@ func TestGetConfig(t *testing.T) {
 			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
 		want := Config{
-			TMDBToken:       "cli-token",
-			INDEXER_URL:     "http://indexer.local",
-			INDEXER_API_KEY: "indexer-key",
+			TMDBToken:     "cli-token",
+			IndexerURL:    "http://indexer.local",
+			IndexerAPIKey: "indexer-key",
 		}
 		if got != want {
 			t.Errorf("getConfig() = %+v, want %+v", got, want)
@@ -302,8 +302,9 @@ func TestGetConfig(t *testing.T) {
 			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
 		want := Config{
-			TMDBToken:   "cli-token",
-			INDEXER_URL: "http://dotenv.local",
+			TMDBToken:     "cli-token",
+			IndexerURL:    "http://dotenv.local",
+			IndexerAPIKey: "",
 		}
 		if got != want {
 			t.Errorf("getConfig() = %+v, want %+v", got, want)
@@ -326,9 +327,9 @@ func TestGetConfig(t *testing.T) {
 			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
 		want := Config{
-			TMDBToken:       "dotenv-token",
-			INDEXER_URL:     "http://dotenv.local",
-			INDEXER_API_KEY: "dotenv-key",
+			TMDBToken:     "dotenv-token",
+			IndexerURL:    "http://dotenv.local",
+			IndexerAPIKey: "dotenv-key",
 		}
 		if got != want {
 			t.Errorf("getConfig() = %+v, want %+v", got, want)
