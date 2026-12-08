@@ -47,7 +47,7 @@ type releaseResponse struct {
 	Peers       int       `json:"peers"`
 	Resolution  string    `json:"resolution"`
 	Source      string    `json:"source"`
-	Codecs      string    `json:"codecs"`
+	Codec       string    `json:"codec"`
 	Group       string    `json:"group"`
 }
 type Server struct {
@@ -253,7 +253,7 @@ func (s *Server) handleSearchReleases(w http.ResponseWriter, r *http.Request) {
 			GUID:        release.GUID,
 			Resolution:  parsed.Resolution,
 			Source:      parsed.Source,
-			Codecs:      parsed.Codec,
+			Codec:       parsed.Codec,
 			Group:       parsed.Group,
 			SizeBytes:   release.SizeBytes,
 			PublishedAt: release.PublishedAt,

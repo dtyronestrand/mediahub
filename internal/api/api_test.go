@@ -582,9 +582,10 @@ func TestSearchReleases(t *testing.T) {
 			wantResults: []releaseResponse{
 				{
 					Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+					GUID:        "guid-1",
 					Resolution:  "1080p",
 					Source:      "BluRay",
-					Codecs:      "H.264",
+					Codec:       "H.264",
 					Group:       "SPARKS",
 					SizeBytes:   8_500_000_000,
 					PublishedAt: pub1,
@@ -593,9 +594,10 @@ func TestSearchReleases(t *testing.T) {
 				},
 				{
 					Title:       "The.Matrix.1999.2160p.WEB-DL.H.265-NTb",
+					GUID:        "guid-2",
 					Resolution:  "2160p",
 					Source:      "WEB-DL",
-					Codecs:      "H.265",
+					Codec:       "H.265",
 					Group:       "NTb",
 					SizeBytes:   15_000_000_000,
 					PublishedAt: pub2,
@@ -724,7 +726,7 @@ func TestSearchReleases(t *testing.T) {
 						got.Peers == want.Peers &&
 						got.Resolution == want.Resolution &&
 						got.Source == want.Source &&
-						got.Codecs == want.Codecs &&
+						got.Codec == want.Codec &&
 						got.Group == want.Group
 				})
 				if !equal {
