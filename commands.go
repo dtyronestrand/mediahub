@@ -1,0 +1,183 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/dtyronestrand/mediahub/internal/api"
+	"github.com/dtyronestrand/mediahub/internal/identify"
+	"github.com/dtyronestrand/mediahub/internal/indexer"
+	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/parser"
+)
+
+type releaseSearcher interface {
+	Search(query string) ([]indexer.SearchResult, error)
+}
+
+func cmdParse(out io.Writer, releaseName string) error {
+	release := parser.ParseRelease(releaseName)
+	fmt.Fprintf(out, "Parsed release: %s\n", releaseName)
+	fmt.Fprintf(out, "Title:      %s\n", release.Title)
+	if release.Year != 0 {
+		fmt.Fprintf(out, "Year:       %d\n", release.Year)
+	}
+	fmt.Fprintf(out, "Resolution: %s\n", release.Resolution)
+	fmt.Fprintf(out, "Source:     %s\n", release.Source)
+	fmt.Fprintf(out, "Codec:      %s\n", release.Codec)
+	fmt.Fprintf(out, "Group:      %s\n", release.Group)
+	return nil
+}
+
+func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, tmdbID int) error {
+	movie, err := lib.Get(tmdbID)
+	if err != nil {
+		if errors.Is(err, library.ErrMovieNotFound) {
+			return fmt.Errorf("movie %d not in library", tmdbID)
+		}
+		return fmt.Errorf("getting movie from library: %w", err)
+	}
+
+	results, err := searcher.Search(movie.SearchQuery())
+	if err != nil {
+		return fmt.Errorf("searching for releases: %w", err)
+	}
+	if len(results) == 0 {
+		fmt.Fprintf(out, "No releases found for %s (%d).\n", movie.Title, movie.Year)
+		return nil
+	}
+	for _, result := range results {
+		rel := parser.ParseRelease(result.Title)
+		fmt.Fprintf(out, "%s | %s | %s | %s | %s | %d seeders\n",
+			result.Title,
+			rel.Resolution,
+			rel.Source,
+			rel.Codec,
+			humanSize(result.SizeBytes),
+			result.Seeders,
+		)
+	}
+	return nil
+}
+
+func cmdServe(lib *library.Library, address string) error {
+	client, err := newTMDBClient()
+	if err != nil {
+		return err
+	}
+	var server *api.Server
+	indexerClient, err := newIndexerClient()
+	if err != nil {
+		log.Printf("release search disabled: %v", err)
+		server = api.NewServer(lib, client, nil)
+	} else {
+		server = api.NewServer(lib, client, indexerClient)
+	}
+
+	fmt.Printf("Listening on http://%s\n", address)
+	return http.ListenAndServe(address, server)
+}
+
+func cmdList(out io.Writer, lib *library.Library) error {
+	movies, err := lib.List()
+	if err != nil {
+		return fmt.Errorf("listing library movies: %w", err)
+	}
+	if len(movies) == 0 {
+		fmt.Fprintln(out, "No movies in the library.")
+		return nil
+	}
+	for _, m := range movies {
+		fmt.Fprintf(out, "Movie: %s (%d), TMDB ID: %d, Added: %s, Monitored: %t\n", m.Title, m.Year, m.TMDBID, m.AddedOn.Format(time.RFC3339), m.Monitored)
+	}
+	return nil
+}
+
+func cmdAdd(out io.Writer, lib *library.Library, tmdbID int) error {
+	client, err := newTMDBClient()
+	if err != nil {
+		return err
+	}
+	movie, err := client.GetMovie(tmdbID)
+	if err != nil {
+		return fmt.Errorf("getting movie from TMDB: %w", err)
+	}
+	if err := addMovieToLibrary(lib, movie); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Added movie: %s (%d) [TMDB ID: %d]\n", movie.Title, movie.Year(), movie.ID)
+	return nil
+}
+
+func cmdRemove(out io.Writer, lib *library.Library, tmdbID int) error {
+	err := lib.Remove(tmdbID)
+	if err != nil {
+		if errors.Is(err, library.ErrMovieNotFound) {
+			return fmt.Errorf("movie %d not found in library", tmdbID)
+		}
+		return fmt.Errorf("removing movie from library: %w", err)
+	}
+	fmt.Fprintf(out, "Removed movie with TMDB ID: %d\n", tmdbID)
+	return nil
+}
+
+func cmdSearch(out io.Writer, query string) error {
+	client, err := newTMDBClient()
+	if err != nil {
+		return err
+	}
+	movies, err := client.SearchMovies(query)
+	if err != nil {
+		return fmt.Errorf("searching for movies: %w", err)
+	}
+	if len(movies) == 0 {
+		fmt.Fprintf(out, "No movies found for query: %q\n", query)
+		return nil
+	}
+	for _, movie := range movies {
+		fmt.Fprintf(out, "- %d %s (%s)\n", movie.ID, movie.Title, movie.ReleaseDate)
+	}
+	return nil
+}
+
+func cmdIdentify(out io.Writer, releaseName string) error {
+	client, err := newTMDBClient()
+	if err != nil {
+		return err
+	}
+	release := parser.ParseRelease(releaseName)
+	movies, err := client.SearchMovies(release.Title)
+	if err != nil {
+		return fmt.Errorf("searching for movies: %w", err)
+	}
+	bestMatch, ok := identify.BestMatch(release, movies)
+	if !ok {
+		fmt.Fprintf(out, "No confident match for release: %q\n", releaseName)
+		return nil
+	}
+	fmt.Fprintf(out, "Parsed: %s (%d)\n", release.Title, release.Year)
+	fmt.Fprintf(out, "Matched: %s (%s) [TMDB ID: %d]\n", bestMatch.Title, bestMatch.ReleaseDate, bestMatch.ID)
+	return nil
+}
+
+func cmdScan(out io.Writer, folder string, minimumSize int64) error {
+	files, err := scanVideoFolder(folder, minimumSize)
+	if err != nil {
+		return fmt.Errorf("scanning video folder: %w", err)
+	}
+	if len(files) == 0 {
+		fmt.Fprintf(out, "No video files found in %s\n", folder)
+		return nil
+	}
+	fmt.Fprintf(out, "Found %d video files in %s (total size: %s):\n", len(files), folder, humanSize(totalSize(files)))
+	for _, file := range files {
+		fmt.Fprintf(out, "- %s (%s)\n", file.Name, humanSize(file.Size))
+		printRelease(out, file.Release)
+		fmt.Fprintln(out)
+	}
+	return nil
+}

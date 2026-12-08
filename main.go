@@ -4,35 +4,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
-	"log"
-	"net/http"
 	"os"
-	"path/filepath"
-	"strconv"
-	"time"
 
-	"github.com/dtyronestrand/mediahub/internal/api"
-	"github.com/dtyronestrand/mediahub/internal/identify"
-	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
-	"github.com/dtyronestrand/mediahub/internal/parser"
-	"github.com/dtyronestrand/mediahub/internal/tmdb"
-
-	"github.com/caarlos0/env/v11"
-	"github.com/joho/godotenv"
 )
-
-type VideoFile struct {
-	Name    string
-	Size    int64
-	Release parser.Release
-}
-type Config struct {
-	TMDBToken     string `env:"TMDB_TOKEN"`
-	IndexerURL    string `env:"INDEXER_URL"`
-	IndexerAPIKey string `env:"INDEXER_API_KEY"`
-}
 
 func main() {
 	if err := run(); err != nil {
@@ -68,139 +43,36 @@ func run() error {
 	flag.Parse()
 
 	if parseName != "" {
-		printRelease(parser.ParseRelease(parseName))
-		return nil
+		return cmdParse(os.Stdout, parseName)
 	}
 	lib, err := library.Open(dbPath)
 	if err != nil {
 		return fmt.Errorf("opening library: %w", err)
 	}
 	defer lib.Close()
-	if releases != 0 {
-		movie, err := lib.Get(releases)
+	switch {
+	case listMovies:
+		return cmdList(os.Stdout, lib)
+	case addMovie != 0:
+		return cmdAdd(os.Stdout, lib, addMovie)
+	case removeMovie != 0:
+		return cmdRemove(os.Stdout, lib, removeMovie)
+	case serve:
+		return cmdServe(lib, addr)
+	case searchMovie != "":
+		return cmdSearch(os.Stdout, searchMovie)
+	case identifyMovie != "":
+		return cmdIdentify(os.Stdout, identifyMovie)
+	case releases != 0:
+		searcher, err := newIndexerClient()
 		if err != nil {
-			if errors.Is(err, library.ErrMovieNotFound) {
-				return fmt.Errorf("movie %d not in library", releases)
-			}
-			return fmt.Errorf("getting movie from library: %w", err)
+			return fmt.Errorf("creating indexer client: %w", err)
 		}
-		client, err := newIndexerClient()
-		if err != nil {
-			return err
-		}
+		return cmdReleases(os.Stdout, lib, searcher, releases)
+	case flag.NArg() == 1:
+		return cmdScan(os.Stdout, flag.Arg(0), minimumSize)
 
-		searchString := movie.SearchQuery()
-
-		results, err := client.Search(searchString)
-		if err != nil {
-			return fmt.Errorf("searching for releases: %w", err)
-		}
-		if len(results) == 0 {
-			fmt.Printf("No releases found for %s (%d).\n", movie.Title, movie.Year)
-			return nil
-		}
-		for _, result := range results {
-			rel := parser.ParseRelease(result.Title)
-			fmt.Printf("%s | %s | %s | %s | %s | %d seeders\n",
-				result.Title,
-				rel.Resolution,
-				rel.Source,
-				rel.Codec,
-				humanSize(result.SizeBytes),
-				result.Seeders,
-			)
-		}
-		return nil
-	}
-	if serve {
-		client, err := newTMDBClient()
-		if err != nil {
-			return err
-		}
-		var server *api.Server
-		indexerClient, err := newIndexerClient()
-		if err != nil {
-			log.Printf("release search disabled: %v", err)
-			server = api.NewServer(lib, client, nil)
-		} else {
-			server = api.NewServer(lib, client, indexerClient)
-		}
-
-		fmt.Printf("Listening on http://%s\n", addr)
-		return http.ListenAndServe(addr, server)
-	}
-
-	if listMovies {
-		movies, err := lib.List()
-		if err != nil {
-			return fmt.Errorf("listing library movies: %w", err)
-		}
-		if len(movies) == 0 {
-			fmt.Println("No movies in the library.")
-			return nil
-		}
-		for _, m := range movies {
-			fmt.Printf("Movie: %s (%d), TMDB ID: %d, Added: %s, Monitored: %t\n", m.Title, m.Year, m.TMDBID, m.AddedOn.Format(time.RFC3339), m.Monitored)
-		}
-		return nil
-	}
-
-	if addMovie != 0 {
-		client, err := newTMDBClient()
-		if err != nil {
-			return err
-		}
-		movie, err := client.GetMovie(addMovie)
-		if err != nil {
-			return fmt.Errorf("getting movie from TMDB: %w", err)
-		}
-		if err := addMovieToLibrary(lib, movie); err != nil {
-			return err
-		}
-		fmt.Printf("Added movie: %s (%d) [TMDB ID: %d]\n", movie.Title, movie.Year(), movie.ID)
-		return nil
-	}
-	if removeMovie != 0 {
-		err := lib.Remove(removeMovie)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("Removed movie with TMDB ID: %d\n", removeMovie)
-		return nil
-	}
-	if searchMovie != "" {
-		client, err := newTMDBClient()
-		if err != nil {
-			return err
-		}
-		movies, err := client.SearchMovies(searchMovie)
-		if err != nil {
-			return fmt.Errorf("searching for movies: %w", err)
-		}
-		for _, movie := range movies {
-			fmt.Printf("- %d %s (%s)\n", movie.ID, movie.Title, movie.ReleaseDate)
-		}
-		return nil
-	}
-	if identifyMovie != "" {
-		client, err := newTMDBClient()
-		if err != nil {
-			return err
-		}
-		release := parser.ParseRelease(identifyMovie)
-		movies, err := client.SearchMovies(release.Title)
-		if err != nil {
-			return fmt.Errorf("searching for movies: %w", err)
-		}
-		bestMatch, ok := identify.BestMatch(release, movies)
-		if !ok {
-			return fmt.Errorf("no confident match for %q", identifyMovie)
-		}
-		fmt.Printf("Parsed: %s (%d)\n", release.Title, release.Year)
-		fmt.Printf("Matched: %s (%s) [TMDB %d]\n", bestMatch.Title, bestMatch.ReleaseDate, bestMatch.ID)
-		return nil
-	}
-	if flag.NArg() != 1 {
+	default:
 		fmt.Fprintf(os.Stderr, "Usage: %s [-m <min_size>] <video_folder>\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "       %s -parse <release_name>\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "       %s -search <movie_title>\n", os.Args[0])
@@ -208,152 +80,4 @@ func run() error {
 		return errors.New("expected a single <video_folder> argument")
 	}
 
-	videoFolder := flag.Arg(0)
-	files, err := scanVideoFolder(videoFolder, minimumSize)
-	if err != nil {
-		return fmt.Errorf("scanning video folder %q: %w", videoFolder, err)
-	}
-
-	fmt.Printf("Found %d video files in %q\nTotal size: %s\n", len(files), videoFolder, humanSize(totalSize(files)))
-	for _, file := range files {
-		fmt.Printf("\n- %s (%s)\n", file.Name, humanSize(file.Size))
-		printRelease(file.Release)
-	}
-	return nil
-}
-
-func newTMDBClient() (*tmdb.Client, error) {
-	cfg, err := getConfig()
-	if err != nil {
-		return nil, err
-	}
-	if cfg.TMDBToken == "" {
-		return nil, errors.New("TMDB_TOKEN environment variable is not set")
-	}
-	return tmdb.NewClient(cfg.TMDBToken), nil
-}
-
-func newIndexerClient() (*indexer.Client, error) {
-	cfg, err := getConfig()
-	if err != nil {
-		return nil, err
-	}
-	if cfg.IndexerAPIKey == "" || cfg.IndexerURL == "" {
-		return nil, errors.New("INDEXER_URL and INDEXER_API_KEY environment variables must be set")
-	}
-	return indexer.NewClient(cfg.IndexerURL, cfg.IndexerAPIKey), nil
-}
-
-func printRelease(rel parser.Release) {
-	year := ""
-	if rel.Year != 0 {
-		year = strconv.Itoa(rel.Year)
-	}
-	fmt.Printf("Title:      %s\n", rel.Title)
-	fmt.Printf("Year:       %s\n", year)
-	fmt.Printf("Resolution: %s\n", rel.Resolution)
-	fmt.Printf("Source:     %s\n", rel.Source)
-	fmt.Printf("Codec:      %s\n", rel.Codec)
-	fmt.Printf("Group:      %s\n", rel.Group)
-}
-func totalSize(files []VideoFile) int64 {
-	var total int64
-	for _, file := range files {
-		total += file.Size
-	}
-	return total
-}
-
-func addMovieToLibrary(lib *library.Library, movie tmdb.Movie) error {
-	if err := lib.Add(tmdbToLibraryMovie(movie)); err != nil {
-		if errors.Is(err, library.ErrAlreadyExists) {
-			return fmt.Errorf("%s (%d) is already in your library", movie.Title, movie.Year())
-		}
-		return fmt.Errorf("adding movie to library: %w", err)
-	}
-	return nil
-}
-
-func tmdbToLibraryMovie(tmdbMovie tmdb.Movie) library.Movie {
-	return library.Movie{
-		TMDBID:    tmdbMovie.ID,
-		Title:     tmdbMovie.Title,
-		Year:      tmdbMovie.Year(),
-		AddedOn:   time.Now(),
-		Monitored: true,
-	}
-}
-
-func scanVideoFolder(folder string, minimumSize int64) ([]VideoFile, error) {
-	var files []VideoFile
-	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if path == folder {
-				return err
-			}
-			if d != nil && d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-
-			return nil
-		}
-		if info.Size() < minimumSize {
-			return nil
-		}
-		if !parser.IsVideo(filepath.Ext(d.Name())) {
-			return nil
-		}
-		relPath, err := filepath.Rel(folder, path)
-		if err != nil {
-			return err
-		}
-		files = append(files, VideoFile{
-			Name:    relPath,
-			Size:    info.Size(),
-			Release: parser.ParseRelease(d.Name()),
-		})
-		return nil
-	})
-
-	return files, err
-}
-
-func humanSize(bytes int64) string {
-	const unit = 1024
-	if bytes < unit {
-		return fmt.Sprintf("%d B", bytes)
-	}
-	div, exp := int64(unit), 0
-	for n := bytes / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
-}
-
-func getConfig() (Config, error) {
-	envFile := os.Getenv("ENV_FILE")
-	explicitEnvFile := envFile != ""
-	if !explicitEnvFile {
-		envFile = ".env"
-	}
-	if err := godotenv.Load(envFile); err != nil {
-		if explicitEnvFile || !errors.Is(err, os.ErrNotExist) {
-			return Config{}, fmt.Errorf("loading .env file: %w", err)
-		}
-	}
-
-	var config Config
-	if err := env.Parse(&config); err != nil {
-		return Config{}, fmt.Errorf("parsing environment variables: %w", err)
-	}
-
-	return config, nil
 }

@@ -1,0 +1,60 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+
+	"github.com/caarlos0/env/v11"
+	"github.com/dtyronestrand/mediahub/internal/indexer"
+	"github.com/dtyronestrand/mediahub/internal/tmdb"
+	"github.com/joho/godotenv"
+)
+
+type Config struct {
+	TMDBToken     string `env:"TMDB_TOKEN"`
+	IndexerURL    string `env:"INDEXER_URL"`
+	IndexerAPIKey string `env:"INDEXER_API_KEY"`
+}
+
+func getConfig() (Config, error) {
+	envFile := os.Getenv("ENV_FILE")
+	explicitEnvFile := envFile != ""
+	if !explicitEnvFile {
+		envFile = ".env"
+	}
+	if err := godotenv.Load(envFile); err != nil {
+		if explicitEnvFile || !errors.Is(err, os.ErrNotExist) {
+			return Config{}, fmt.Errorf("loading .env file: %w", err)
+		}
+	}
+
+	var config Config
+	if err := env.Parse(&config); err != nil {
+		return Config{}, fmt.Errorf("parsing environment variables: %w", err)
+	}
+
+	return config, nil
+}
+
+func newTMDBClient() (*tmdb.Client, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.TMDBToken == "" {
+		return nil, errors.New("TMDB_TOKEN environment variable is not set")
+	}
+	return tmdb.NewClient(cfg.TMDBToken), nil
+}
+
+func newIndexerClient() (*indexer.Client, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.IndexerAPIKey == "" || cfg.IndexerURL == "" {
+		return nil, errors.New("INDEXER_URL and INDEXER_API_KEY environment variables must be set")
+	}
+	return indexer.NewClient(cfg.IndexerURL, cfg.IndexerAPIKey), nil
+}
