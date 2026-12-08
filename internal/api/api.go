@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/parser"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
@@ -17,6 +19,11 @@ type movieFetcher interface {
 	GetMovie(movieID int) (tmdb.Movie, error)
 	SearchMovies(searchTerm string) ([]tmdb.Movie, error)
 }
+
+type releaseSearcher interface {
+	Search(query string) ([]indexer.SearchResult, error)
+}
+
 type movieResponse struct {
 	TMDBID    int       `json:"tmdbId"`
 	Title     string    `json:"title"`
@@ -30,26 +37,42 @@ type searchResultResponse struct {
 	Year      int    `json:"year"`
 	InLibrary bool   `json:"inLibrary"`
 }
+
+type releaseResponse struct {
+	Title       string    `json:"title"`
+	GUID        string    `json:"guid"`
+	SizeBytes   int64     `json:"sizeBytes"`
+	PublishedAt time.Time `json:"publishedAt"`
+	Seeders     int       `json:"seeders"`
+	Peers       int       `json:"peers"`
+	Resolution  string    `json:"resolution"`
+	Source      string    `json:"source"`
+	Codecs      string    `json:"codecs"`
+	Group       string    `json:"group"`
+}
 type Server struct {
-	movieLibrary *library.Library
-	fetcher      movieFetcher
-	mux          *http.ServeMux
+	releaseSearcher releaseSearcher
+	movieLibrary    *library.Library
+	fetcher         movieFetcher
+	mux             *http.ServeMux
 }
 
 type addMovieRequest struct {
 	TMDBID int `json:"tmdbId"`
 }
 
-func NewServer(movieLibrary *library.Library, fetcher movieFetcher) *Server {
+func NewServer(movieLibrary *library.Library, fetcher movieFetcher, searcher releaseSearcher) *Server {
 	s := &Server{
-		movieLibrary: movieLibrary,
-		fetcher:      fetcher,
-		mux:          http.NewServeMux(),
+		movieLibrary:    movieLibrary,
+		fetcher:         fetcher,
+		releaseSearcher: searcher,
+		mux:             http.NewServeMux(),
 	}
 	s.mux.HandleFunc("GET /api/movies", s.handleListMovies)
 	s.mux.HandleFunc("DELETE /api/movies/{tmdbId}", s.handleDeleteMovie)
 	s.mux.HandleFunc("POST /api/movies", s.handleAddMovie)
 	s.mux.HandleFunc("GET /api/search", s.handleSearchMovies)
+	s.mux.HandleFunc("GET /api/movies/{tmdbId}/releases", s.handleSearchReleases)
 	return s
 }
 
@@ -79,6 +102,7 @@ func (s *Server) handleDeleteMovie(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusNoContent) // 204 No Content
 }
+
 func (s *Server) handleListMovies(w http.ResponseWriter, r *http.Request) {
 	movies, err := s.movieLibrary.List()
 	if err != nil {
@@ -183,6 +207,59 @@ func (s *Server) handleSearchMovies(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+
+func (s *Server) handleSearchReleases(w http.ResponseWriter, r *http.Request) {
+	tmdbIDStr := r.PathValue("tmdbId")
+	tmdbID, err := strconv.Atoi(tmdbIDStr)
+	if err != nil {
+		http.Error(w, "Invalid TMDB ID", http.StatusBadRequest)
+		return
+	}
+	if s.releaseSearcher == nil {
+
+		http.Error(w, "Release search is not configured", http.StatusServiceUnavailable)
+		return
+	}
+
+	movie, err := s.movieLibrary.Get(tmdbID)
+	if errors.Is(err, library.ErrMovieNotFound) {
+		http.Error(w, "Movie not found in library", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("getting movie %d: %v", tmdbID, err)
+		http.Error(w, "Failed to get movie", http.StatusInternalServerError)
+		return
+	}
+
+	releases, err := s.releaseSearcher.Search(movie.SearchQuery())
+	if err != nil {
+		log.Printf("searching releases for movie %d: %v", tmdbID, err)
+		http.Error(w, "Failed to search releases", http.StatusBadGateway)
+		return
+	}
+
+	response := make([]releaseResponse, 0, len(releases))
+	for _, release := range releases {
+		parsed := parser.ParseRelease(release.Title)
+		response = append(response, releaseResponse{
+			Title:       release.Title,
+			Resolution:  parsed.Resolution,
+			Source:      parsed.Source,
+			Codecs:      parsed.Codec,
+			Group:       parsed.Group,
+			SizeBytes:   release.SizeBytes,
+			PublishedAt: release.PublishedAt,
+			Seeders:     release.Seeders,
+			Peers:       release.Peers,
+		})
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(response); err != nil {

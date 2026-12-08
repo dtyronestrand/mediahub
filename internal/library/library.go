@@ -129,3 +129,10 @@ func (l *Library) Remove(tmdbID int) error {
 func (l *Library) Close() error {
 	return l.database.Close()
 }
+
+func (m Movie) SearchQuery() string {
+	if m.Year != 0 {
+		return fmt.Sprintf("%s %d", m.Title, m.Year)
+	}
+	return m.Title
+}

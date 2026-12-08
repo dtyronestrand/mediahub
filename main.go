@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -88,10 +89,7 @@ func run() error {
 			return err
 		}
 
-		searchString := movie.Title
-		if movie.Year != 0 {
-			searchString = fmt.Sprintf("%s %d", movie.Title, movie.Year)
-		}
+		searchString := movie.SearchQuery()
 
 		results, err := client.Search(searchString)
 		if err != nil {
@@ -119,7 +117,15 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		server := api.NewServer(lib, client)
+		var server *api.Server
+		indexerClient, err := newIndexerClient()
+		if err != nil {
+			log.Printf("release search disabled: %v", err)
+			server = api.NewServer(lib, client, nil)
+		} else {
+			server = api.NewServer(lib, client, indexerClient)
+		}
+
 		fmt.Printf("Listening on http://%s\n", addr)
 		return http.ListenAndServe(addr, server)
 	}

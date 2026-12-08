@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
@@ -55,7 +56,7 @@ func TestListMovies(t *testing.T) {
 		}
 	}
 
-	server := NewServer(lib, nil)
+	server := NewServer(lib, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/api/movies", nil)
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
@@ -117,7 +118,7 @@ func TestListMovies(t *testing.T) {
 
 func TestListMoviesEmpty(t *testing.T) {
 	lib := openTestLibrary(t)
-	server := NewServer(lib, nil)
+	server := NewServer(lib, nil, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/movies", nil)
 	rec := httptest.NewRecorder()
@@ -187,7 +188,7 @@ func TestDeleteMovie(t *testing.T) {
 				}
 			}
 
-			server := NewServer(lib, nil)
+			server := NewServer(lib, nil, nil)
 			req := httptest.NewRequest(http.MethodDelete, tc.path, nil)
 			rec := httptest.NewRecorder()
 			server.ServeHTTP(rec, req)
@@ -330,7 +331,7 @@ func TestAddMovie(t *testing.T) {
 				err: tc.fetcherErr,
 			}
 
-			server := NewServer(lib, fetcher)
+			server := NewServer(lib, fetcher, nil)
 			req := httptest.NewRequest(http.MethodPost, "/api/movies", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
@@ -467,7 +468,7 @@ func TestSearchMovies(t *testing.T) {
 				err:           tc.fetcherErr,
 			}
 
-			server := NewServer(lib, fetcher)
+			server := NewServer(lib, fetcher, nil)
 			req := httptest.NewRequest(http.MethodGet, tc.target, nil)
 			rec := httptest.NewRecorder()
 			server.ServeHTTP(rec, req)
@@ -514,6 +515,220 @@ func TestSearchMovies(t *testing.T) {
 				}
 				if !slices.Equal(got, tc.wantResults) {
 					t.Errorf("GET %s = %+v, want %+v", tc.target, got, tc.wantResults)
+				}
+			}
+		})
+	}
+}
+
+type stubReleaseSearcher struct {
+	results   []indexer.SearchResult
+	err       error
+	calls     int
+	lastQuery string
+}
+
+func (s *stubReleaseSearcher) Search(query string) ([]indexer.SearchResult, error) {
+	s.calls++
+	s.lastQuery = query
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.results, nil
+}
+
+func TestSearchReleases(t *testing.T) {
+	pub1 := time.Date(2025, 5, 1, 12, 0, 0, 0, time.UTC)
+	pub2 := time.Date(2025, 5, 2, 18, 30, 0, 0, time.UTC)
+
+	tests := []struct {
+		name            string
+		path            string
+		noIndexer       bool
+		releases        []indexer.SearchResult
+		searcherErr     error
+		wantStatus      int
+		wantSearchCalls int
+		wantQuery       string
+		wantResults     []releaseResponse
+		wantRawBody     string
+	}{
+		{
+			name: "returns parsed releases without download URL",
+			path: "/api/movies/603/releases",
+			releases: []indexer.SearchResult{
+				{
+					Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+					GUID:        "guid-1",
+					DownloadURL: "https://indexer.example/download/1?apikey=secret123",
+					SizeBytes:   8_500_000_000,
+					PublishedAt: pub1,
+					Seeders:     42,
+					Peers:       50,
+				},
+				{
+					Title:       "The.Matrix.1999.2160p.WEB-DL.H.265-NTb",
+					GUID:        "guid-2",
+					DownloadURL: "https://indexer.example/download/2?apikey=secret123",
+					SizeBytes:   15_000_000_000,
+					PublishedAt: pub2,
+					Seeders:     15,
+					Peers:       20,
+				},
+			},
+			wantStatus:      http.StatusOK,
+			wantSearchCalls: 1,
+			wantQuery:       "The Matrix 1999",
+			wantResults: []releaseResponse{
+				{
+					Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+					Resolution:  "1080p",
+					Source:      "BluRay",
+					Codecs:      "H.264",
+					Group:       "SPARKS",
+					SizeBytes:   8_500_000_000,
+					PublishedAt: pub1,
+					Seeders:     42,
+					Peers:       50,
+				},
+				{
+					Title:       "The.Matrix.1999.2160p.WEB-DL.H.265-NTb",
+					Resolution:  "2160p",
+					Source:      "WEB-DL",
+					Codecs:      "H.265",
+					Group:       "NTb",
+					SizeBytes:   15_000_000_000,
+					PublishedAt: pub2,
+					Seeders:     15,
+					Peers:       20,
+				},
+			},
+		},
+		{
+			name:            "movie not in library",
+			path:            "/api/movies/99999/releases",
+			wantStatus:      http.StatusNotFound,
+			wantSearchCalls: 0,
+		},
+		{
+			name:            "bad ID",
+			path:            "/api/movies/abc/releases",
+			wantStatus:      http.StatusBadRequest,
+			wantSearchCalls: 0,
+		},
+		{
+			name:            "no indexer configured",
+			path:            "/api/movies/603/releases",
+			noIndexer:       true,
+			wantStatus:      http.StatusServiceUnavailable,
+			wantSearchCalls: 0,
+		},
+		{
+			name:            "indexer error",
+			path:            "/api/movies/603/releases",
+			searcherErr:     errors.New("connection refused"),
+			wantStatus:      http.StatusBadGateway,
+			wantSearchCalls: 1,
+			wantQuery:       "The Matrix 1999",
+		},
+		{
+			name:            "zero results",
+			path:            "/api/movies/603/releases",
+			releases:        nil,
+			wantStatus:      http.StatusOK,
+			wantSearchCalls: 1,
+			wantQuery:       "The Matrix 1999",
+			wantRawBody:     "[]",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lib := openTestLibrary(t)
+			if err := lib.Add(library.Movie{
+				TMDBID:    603,
+				Title:     "The Matrix",
+				Year:      1999,
+				AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+				Monitored: true,
+			}); err != nil {
+				t.Fatalf("lib.Add(seed) error = %v", err)
+			}
+
+			stub := &stubReleaseSearcher{
+				results: tc.releases,
+				err:     tc.searcherErr,
+			}
+			var searcher releaseSearcher
+			if !tc.noIndexer {
+				searcher = stub
+			}
+
+			server := NewServer(lib, nil, searcher)
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("GET %s status = %d, want %d (body: %q)", tc.path, rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if stub.calls != tc.wantSearchCalls {
+				t.Errorf("searcher.Search calls = %d, want %d", stub.calls, tc.wantSearchCalls)
+			}
+			if tc.wantSearchCalls > 0 && stub.lastQuery != tc.wantQuery {
+				t.Errorf("searcher.Search query = %q, want %q", stub.lastQuery, tc.wantQuery)
+			}
+
+			if tc.wantRawBody != "" {
+				if got := rec.Header().Get("Content-Type"); got != "application/json" {
+					t.Errorf("Content-Type = %q, want %q", got, "application/json")
+				}
+				if body := strings.TrimSpace(rec.Body.String()); body != tc.wantRawBody {
+					t.Errorf("body = %q, want %q", body, tc.wantRawBody)
+				}
+			}
+
+			if tc.wantResults != nil {
+				if got := rec.Header().Get("Content-Type"); got != "application/json" {
+					t.Errorf("Content-Type = %q, want %q", got, "application/json")
+				}
+
+				body := rec.Body.Bytes()
+				bodyStr := string(body)
+				for _, r := range tc.releases {
+					if r.DownloadURL != "" && strings.Contains(bodyStr, r.DownloadURL) {
+						t.Errorf("response body unexpectedly contains download URL %q", r.DownloadURL)
+					}
+				}
+
+				var raw []map[string]any
+				if err := json.Unmarshal(body, &raw); err != nil {
+					t.Fatalf("decoding raw response: %v", err)
+				}
+				for i, item := range raw {
+					if _, ok := item["downloadUrl"]; ok {
+						t.Errorf("release[%d] unexpectedly has json field %q: %v", i, "downloadUrl", item)
+					}
+				}
+
+				var got []releaseResponse
+				if err := json.Unmarshal(body, &got); err != nil {
+					t.Fatalf("decoding response: %v", err)
+				}
+				equal := slices.EqualFunc(got, tc.wantResults, func(got, want releaseResponse) bool {
+					return got.Title == want.Title &&
+						got.GUID == want.GUID &&
+						got.SizeBytes == want.SizeBytes &&
+						got.PublishedAt.Equal(want.PublishedAt) &&
+						got.Seeders == want.Seeders &&
+						got.Peers == want.Peers &&
+						got.Resolution == want.Resolution &&
+						got.Source == want.Source &&
+						got.Codecs == want.Codecs &&
+						got.Group == want.Group
+				})
+				if !equal {
+					t.Errorf("GET %s = %+v, want %+v", tc.path, got, tc.wantResults)
 				}
 			}
 		})
