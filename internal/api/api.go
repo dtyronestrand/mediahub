@@ -250,6 +250,7 @@ func (s *Server) handleSearchReleases(w http.ResponseWriter, r *http.Request) {
 		parsed := parser.ParseRelease(release.Title)
 		response = append(response, releaseResponse{
 			Title:       release.Title,
+			GUID:        release.GUID,
 			Resolution:  parsed.Resolution,
 			Source:      parsed.Source,
 			Codecs:      parsed.Codec,
