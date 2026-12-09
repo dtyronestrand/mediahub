@@ -1,6 +1,7 @@
 package quality
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/dtyronestrand/mediahub/internal/parser"
@@ -161,5 +162,14 @@ func TestQualityString(t *testing.T) {
 				t.Errorf("Quality(%d).String() = %q, want %q", tt.quality, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestAllQualitiesHaveNames(t *testing.T) {
+	for q := Unknown; q <= Bluray2160p; q++ {
+		name := q.String()
+		if name == "" || strings.HasPrefix(name, "Quality(") {
+			t.Errorf("quality %d has no name in qualityStrings (got %q)", int(q), name)
+		}
 	}
 }

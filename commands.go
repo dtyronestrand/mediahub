@@ -13,6 +13,7 @@ import (
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
+	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
 type releaseSearcher interface {
@@ -180,4 +181,23 @@ func cmdScan(out io.Writer, folder string, minimumSize int64) error {
 		fmt.Fprintln(out)
 	}
 	return nil
+}
+func addMovieToLibrary(lib *library.Library, movie tmdb.Movie) error {
+	if err := lib.Add(tmdbToLibraryMovie(movie)); err != nil {
+		if errors.Is(err, library.ErrAlreadyExists) {
+			return fmt.Errorf("%s (%d) is already in your library", movie.Title, movie.Year())
+		}
+		return fmt.Errorf("adding movie to library: %w", err)
+	}
+	return nil
+}
+
+func tmdbToLibraryMovie(tmdbMovie tmdb.Movie) library.Movie {
+	return library.Movie{
+		TMDBID:    tmdbMovie.ID,
+		Title:     tmdbMovie.Title,
+		Year:      tmdbMovie.Year(),
+		AddedOn:   time.Now(),
+		Monitored: true,
+	}
 }
