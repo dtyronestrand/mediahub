@@ -9,9 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/decision"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
-	"github.com/dtyronestrand/mediahub/internal/parser"
+	"github.com/dtyronestrand/mediahub/internal/quality"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
@@ -49,6 +50,15 @@ type releaseResponse struct {
 	Source      string    `json:"source"`
 	Codec       string    `json:"codec"`
 	Group       string    `json:"group"`
+	Quality     string    `json:"quality"`
+	Rejections  []string  `json:"rejections,omitempty"`
+}
+
+type releaseDecisionResponse struct {
+	Profile  string            `json:"profile"`
+	Accepted []releaseResponse `json:"accepted"`
+	Rejected []releaseResponse `json:"rejected"`
+	Best     *releaseResponse  `json:"best"`
 }
 type Server struct {
 	releaseSearcher releaseSearcher
@@ -244,23 +254,30 @@ func (s *Server) handleSearchReleases(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to search releases", http.StatusBadGateway)
 		return
 	}
-
-	response := make([]releaseResponse, 0, len(releases))
-	for _, release := range releases {
-		parsed := parser.ParseRelease(release.Title)
-		response = append(response, releaseResponse{
-			Title:       release.Title,
-			GUID:        release.GUID,
-			Resolution:  parsed.Resolution,
-			Source:      parsed.Source,
-			Codec:       parsed.Codec,
-			Group:       parsed.Group,
-			SizeBytes:   release.SizeBytes,
-			PublishedAt: release.PublishedAt,
-			Seeders:     release.Seeders,
-			Peers:       release.Peers,
-		})
+	candidates := decision.NewCandidates(releases)
+	profile := quality.DefaultProfile()
+	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
+	decisions := decision.Evaluate(candidates, rules)
+	response := releaseDecisionResponse{
+		Profile:  profile.Name,
+		Accepted: make([]releaseResponse, 0),
+		Rejected: make([]releaseResponse, 0),
+		Best:     nil,
 	}
+	for _, rankedDecision := range decision.Rank(decisions) {
+		response.Accepted = append(response.Accepted, toReleaseResponse(rankedDecision))
+
+	}
+	for _, rejectedDecision := range decisions {
+		if !rejectedDecision.Accepted() {
+			response.Rejected = append(response.Rejected, toReleaseResponse(rejectedDecision))
+		}
+	}
+	if best, ok := decision.Best(decisions); ok {
+		bestResponse := toReleaseResponse(best)
+		response.Best = &bestResponse
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
@@ -274,5 +291,22 @@ func toMovieResponse(movie library.Movie) movieResponse {
 		Year:      movie.Year,
 		AddedOn:   movie.AddedOn,
 		Monitored: movie.Monitored,
+	}
+}
+
+func toReleaseResponse(d decision.Decision) releaseResponse {
+	return releaseResponse{
+		Title:       d.Candidate.Result.Title,
+		GUID:        d.Candidate.Result.GUID,
+		SizeBytes:   d.Candidate.Result.SizeBytes,
+		PublishedAt: d.Candidate.Result.PublishedAt,
+		Seeders:     d.Candidate.Result.Seeders,
+		Peers:       d.Candidate.Result.Peers,
+		Resolution:  d.Candidate.Release.Resolution,
+		Source:      d.Candidate.Release.Source,
+		Codec:       d.Candidate.Release.Codec,
+		Group:       d.Candidate.Release.Group,
+		Quality:     d.Candidate.Quality.String(),
+		Rejections:  d.Rejections,
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -541,6 +542,20 @@ func TestSearchReleases(t *testing.T) {
 	pub1 := time.Date(2025, 5, 1, 12, 0, 0, 0, time.UTC)
 	pub2 := time.Date(2025, 5, 2, 18, 30, 0, 0, time.UTC)
 
+	sparksRelease := releaseResponse{
+		Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+		GUID:        "guid-1",
+		SizeBytes:   8_500_000_000,
+		PublishedAt: pub1,
+		Seeders:     42,
+		Peers:       50,
+		Resolution:  "1080p",
+		Source:      "BluRay",
+		Codec:       "H.264",
+		Group:       "SPARKS",
+		Quality:     "Bluray-1080p",
+	}
+
 	tests := []struct {
 		name            string
 		path            string
@@ -550,11 +565,11 @@ func TestSearchReleases(t *testing.T) {
 		wantStatus      int
 		wantSearchCalls int
 		wantQuery       string
-		wantResults     []releaseResponse
+		wantResponse    *releaseDecisionResponse
 		wantRawBody     string
 	}{
 		{
-			name: "returns parsed releases without download URL",
+			name: "returns evaluated releases without download URL",
 			path: "/api/movies/603/releases",
 			releases: []indexer.SearchResult{
 				{
@@ -579,31 +594,65 @@ func TestSearchReleases(t *testing.T) {
 			wantStatus:      http.StatusOK,
 			wantSearchCalls: 1,
 			wantQuery:       "The Matrix 1999",
-			wantResults: []releaseResponse{
+			wantResponse: &releaseDecisionResponse{
+				Profile:  "HD-1080p",
+				Accepted: []releaseResponse{sparksRelease},
+				Rejected: []releaseResponse{
+					{
+						Title:       "The.Matrix.1999.2160p.WEB-DL.H.265-NTb",
+						GUID:        "guid-2",
+						SizeBytes:   15_000_000_000,
+						PublishedAt: pub2,
+						Seeders:     15,
+						Peers:       20,
+						Resolution:  "2160p",
+						Source:      "WEB-DL",
+						Codec:       "H.265",
+						Group:       "NTb",
+						Quality:     "WEBDL-2160p",
+						Rejections:  []string{"quality WEBDL-2160p is not allowed by profile HD-1080p"},
+					},
+				},
+				Best: &sparksRelease,
+			},
+		},
+		{
+			name: "all rejected",
+			path: "/api/movies/603/releases",
+			releases: []indexer.SearchResult{
 				{
-					Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
-					GUID:        "guid-1",
-					Resolution:  "1080p",
-					Source:      "BluRay",
-					Codec:       "H.264",
-					Group:       "SPARKS",
+					Title:       "The.Matrix.2003.1080p.BluRay.x264-SPARKS",
+					GUID:        "guid-wrong-year",
+					DownloadURL: "https://indexer.example/download/3?apikey=secret123",
 					SizeBytes:   8_500_000_000,
 					PublishedAt: pub1,
 					Seeders:     42,
 					Peers:       50,
 				},
-				{
-					Title:       "The.Matrix.1999.2160p.WEB-DL.H.265-NTb",
-					GUID:        "guid-2",
-					Resolution:  "2160p",
-					Source:      "WEB-DL",
-					Codec:       "H.265",
-					Group:       "NTb",
-					SizeBytes:   15_000_000_000,
-					PublishedAt: pub2,
-					Seeders:     15,
-					Peers:       20,
+			},
+			wantStatus:      http.StatusOK,
+			wantSearchCalls: 1,
+			wantQuery:       "The Matrix 1999",
+			wantResponse: &releaseDecisionResponse{
+				Profile:  "HD-1080p",
+				Accepted: []releaseResponse{},
+				Rejected: []releaseResponse{
+					{
+						Title:       "The.Matrix.2003.1080p.BluRay.x264-SPARKS",
+						GUID:        "guid-wrong-year",
+						SizeBytes:   8_500_000_000,
+						PublishedAt: pub1,
+						Seeders:     42,
+						Peers:       50,
+						Resolution:  "1080p",
+						Source:      "BluRay",
+						Codec:       "H.264",
+						Group:       "SPARKS",
+						Quality:     "Bluray-1080p",
+						Rejections:  []string{"year mismatch: 2003 != 1999"},
+					},
 				},
+				Best: nil,
 			},
 		},
 		{
@@ -640,7 +689,7 @@ func TestSearchReleases(t *testing.T) {
 			wantStatus:      http.StatusOK,
 			wantSearchCalls: 1,
 			wantQuery:       "The Matrix 1999",
-			wantRawBody:     "[]",
+			wantRawBody:     `{"profile":"HD-1080p","accepted":[],"rejected":[],"best":null}`,
 		},
 	}
 
@@ -690,7 +739,7 @@ func TestSearchReleases(t *testing.T) {
 				}
 			}
 
-			if tc.wantResults != nil {
+			if tc.wantResponse != nil {
 				if got := rec.Header().Get("Content-Type"); got != "application/json" {
 					t.Errorf("Content-Type = %q, want %q", got, "application/json")
 				}
@@ -703,34 +752,32 @@ func TestSearchReleases(t *testing.T) {
 					}
 				}
 
-				var raw []map[string]any
+				var raw map[string]any
 				if err := json.Unmarshal(body, &raw); err != nil {
 					t.Fatalf("decoding raw response: %v", err)
 				}
-				for i, item := range raw {
-					if _, ok := item["downloadUrl"]; ok {
-						t.Errorf("release[%d] unexpectedly has json field %q: %v", i, "downloadUrl", item)
+				for _, key := range []string{"accepted", "rejected"} {
+					items, _ := raw[key].([]any)
+					for i, item := range items {
+						if obj, ok := item.(map[string]any); ok {
+							if _, hasDownloadURL := obj["downloadUrl"]; hasDownloadURL {
+								t.Errorf("%s[%d] unexpectedly has json field %q: %v", key, i, "downloadUrl", obj)
+							}
+						}
+					}
+				}
+				if best, ok := raw["best"].(map[string]any); ok {
+					if _, hasDownloadURL := best["downloadUrl"]; hasDownloadURL {
+						t.Errorf("best unexpectedly has json field %q: %v", "downloadUrl", best)
 					}
 				}
 
-				var got []releaseResponse
+				var got releaseDecisionResponse
 				if err := json.Unmarshal(body, &got); err != nil {
 					t.Fatalf("decoding response: %v", err)
 				}
-				equal := slices.EqualFunc(got, tc.wantResults, func(got, want releaseResponse) bool {
-					return got.Title == want.Title &&
-						got.GUID == want.GUID &&
-						got.SizeBytes == want.SizeBytes &&
-						got.PublishedAt.Equal(want.PublishedAt) &&
-						got.Seeders == want.Seeders &&
-						got.Peers == want.Peers &&
-						got.Resolution == want.Resolution &&
-						got.Source == want.Source &&
-						got.Codec == want.Codec &&
-						got.Group == want.Group
-				})
-				if !equal {
-					t.Errorf("GET %s = %+v, want %+v", tc.path, got, tc.wantResults)
+				if !reflect.DeepEqual(got, *tc.wantResponse) {
+					t.Errorf("GET %s = %+v, want %+v", tc.path, got, *tc.wantResponse)
 				}
 			}
 		})
