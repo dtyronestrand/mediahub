@@ -3,6 +3,7 @@ package quality
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 type Profile struct {
@@ -17,19 +18,11 @@ var (
 )
 
 func (p Profile) Allows(q Quality) bool {
-	for _, allowed := range p.Allowed {
-		if q == allowed {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.Allowed, q)
 }
 
 func (p Profile) MeetsCutoff(q Quality) bool {
-	if q >= p.Cutoff {
-		return true
-	}
-	return false
+	return q >= p.Cutoff
 }
 
 func (p Profile) IsUpgrade(current Quality, candidate Quality) bool {
