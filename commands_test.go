@@ -142,7 +142,9 @@ func (s *stubReleaseSearcher) Search(query string) ([]indexer.SearchResult, erro
 }
 
 func TestCmdReleases(t *testing.T) {
-	t.Run("prints formatted releases", func(t *testing.T) {
+	const gib = int64(1 << 30)
+
+	t.Run("prints summary, ranked accepted list, rejected list with reasons, and best", func(t *testing.T) {
 		lib := openTestLibrary(t)
 		if err := lib.Add(library.Movie{
 			TMDBID:    603,
@@ -157,9 +159,24 @@ func TestCmdReleases(t *testing.T) {
 		searcher := &stubReleaseSearcher{
 			results: []indexer.SearchResult{
 				{
+					Title:     "The.Matrix.1999.1080p.WEB-DL.x264-FLUX",
+					SizeBytes: 6 * gib,
+					Seeders:   100,
+				},
+				{
 					Title:     "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
-					SizeBytes: 8 * 1024 * 1024 * 1024,
+					SizeBytes: 8 * gib,
 					Seeders:   42,
+				},
+				{
+					Title:     "The.Matrix.1999.2160p.BluRay.x265-UHD",
+					SizeBytes: 30 * gib,
+					Seeders:   15,
+				},
+				{
+					Title:     "The.Matrix.2021.1080p.WEB-DL.x264-GRP",
+					SizeBytes: 7 * gib,
+					Seeders:   1,
 				},
 			},
 		}
@@ -176,9 +193,65 @@ func TestCmdReleases(t *testing.T) {
 			t.Errorf("searcher.Search query = %q, want %q", searcher.lastQuery, "The Matrix 1999")
 		}
 
-		want := "The.Matrix.1999.1080p.BluRay.x264-SPARKS | 1080p | BluRay | H.264 | 8.0 GB | 42 seeders\n"
+		want := "" +
+			"Releases for The Matrix (1999) [profile: HD-1080p]: 4 found, 2 accepted, 2 rejected\n" +
+			"\n" +
+			"Accepted:\n" +
+			"1. The.Matrix.1999.1080p.BluRay.x264-SPARKS | Bluray-1080p | 8.0 GB | 42 seeders\n" +
+			"2. The.Matrix.1999.1080p.WEB-DL.x264-FLUX | WEBDL-1080p | 6.0 GB | 100 seeders\n" +
+			"\n" +
+			"Rejected:\n" +
+			"- The.Matrix.1999.2160p.BluRay.x265-UHD | Bluray-2160p | 30.0 GB | 15 seeders\n" +
+			"  - quality Bluray-2160p is not allowed by profile HD-1080p\n" +
+			"  - size 30.0 GB above maximum 20.0 GB\n" +
+			"- The.Matrix.2021.1080p.WEB-DL.x264-GRP | WEBDL-1080p | 7.0 GB | 1 seeders\n" +
+			"  - year mismatch: 2021 != 1999\n" +
+			"  - seeders 1 below minimum 3\n" +
+			"\n" +
+			"Best: The.Matrix.1999.1080p.BluRay.x264-SPARKS | Bluray-1080p | 8.0 GB | 42 seeders\n"
 		if got := out.String(); got != want {
-			t.Errorf("cmdReleases() output = %q, want %q", got, want)
+			t.Errorf("cmdReleases() output =\n%s\nwant:\n%s", got, want)
+		}
+	})
+
+	t.Run("nothing accepted prints no acceptable release instead of best", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.Add(library.Movie{
+			TMDBID:    603,
+			Title:     "The Matrix",
+			Year:      1999,
+			AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+			Monitored: true,
+		}); err != nil {
+			t.Fatalf("lib.Add() error = %v", err)
+		}
+
+		searcher := &stubReleaseSearcher{
+			results: []indexer.SearchResult{
+				{
+					Title:     "The.Matrix.1999.1080p.BluRay.x264-TINY",
+					SizeBytes: 100 * 1024 * 1024,
+					Seeders:   1,
+				},
+			},
+		}
+
+		var out bytes.Buffer
+		if err := cmdReleases(&out, lib, searcher, 603); err != nil {
+			t.Fatalf("cmdReleases() error = %v", err)
+		}
+
+		want := "" +
+			"Releases for The Matrix (1999) [profile: HD-1080p]: 1 found, 0 accepted, 1 rejected\n" +
+			"\n" +
+			"Rejected:\n" +
+			"- The.Matrix.1999.1080p.BluRay.x264-TINY | Bluray-1080p | 100.0 MB | 1 seeders\n" +
+			"  - seeders 1 below minimum 3\n" +
+			"  - size 100.0 MB below minimum 500.0 MB\n" +
+			"\n" +
+			"No acceptable release found.\n"
+		if got := out.String(); got != want {
+			t.Errorf("cmdReleases() output =\n%s\nwant:\n%s", got, want)
 		}
 	})
 

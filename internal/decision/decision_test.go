@@ -57,102 +57,145 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
-func TestMatchesMovie(t *testing.T) {
-	dune1984 := library.Movie{
-		Title: "Dune",
-		Year:  1984,
-	}
-	spiderVerse := library.Movie{
-		Title: "Spider-Man: Into the Spider-Verse",
-		Year:  2018,
-	}
-
+func TestMatchesTitle(t *testing.T) {
 	tests := []struct {
-		name            string
-		movie           library.Movie
-		releaseTitle    string
-		wantAccepted    bool
-		wantContains    []string
-		wantNotContains []string
+		name         string
+		title        string
+		releaseTitle string
+		wantAccepted bool
+		wantContains string
 	}{
 		{
-			name:         "exact title and year match",
-			movie:        dune1984,
+			name:         "exact title match",
+			title:        "Dune",
 			releaseTitle: "Dune.1984.1080p.BluRay.x264-GRP",
 			wantAccepted: true,
 		},
 		{
-			name:         "normalized title punctuation match",
-			movie:        spiderVerse,
+			name:         "same title different year still matches title",
+			title:        "Dune",
+			releaseTitle: "Dune.2021.1080p.WEB-DL.x264-GRP",
+			wantAccepted: true,
+		},
+		{
+			name:         "normalized punctuation match",
+			title:        "Spider-Man: Into the Spider-Verse",
 			releaseTitle: "Spider.Man.Into.the.Spider.Verse.2018.1080p.BluRay.x264-GRP",
 			wantAccepted: true,
 		},
 		{
-			name:         "different movie and year rejected",
-			movie:        dune1984,
+			name:         "sequel title rejected",
+			title:        "Dune",
 			releaseTitle: "Dune.Part.Two.2024.2160p.WEB-Dl.x265-FLUX",
 			wantAccepted: false,
-			wantContains: []string{"year mismatch", "title mismatch"},
+			wantContains: "title mismatch",
 		},
 		{
-			name:            "remake with wrong year rejected on year only",
-			movie:           dune1984,
-			releaseTitle:    "Dune.2021.1080p.WEB-DL.x264-GRP",
-			wantAccepted:    false,
-			wantContains:    []string{"year mismatch"},
-			wantNotContains: []string{"title mismatch"},
-		},
-		{
-			name:            "release with no year rejected",
-			movie:           dune1984,
-			releaseTitle:    "Dune.1080p.BluRay.x264-GRP",
-			wantAccepted:    false,
-			wantContains:    []string{"year mismatch"},
-			wantNotContains: []string{"title mismatch"},
-		},
-		{
-			name:            "same year different title rejected on title only",
-			movie:           dune1984,
-			releaseTitle:    "The.Terminator.1984.1080p.BluRay.x264-GRP",
-			wantAccepted:    false,
-			wantContains:    []string{"title mismatch"},
-			wantNotContains: []string{"year mismatch"},
+			name:         "different movie title rejected",
+			title:        "Dune",
+			releaseTitle: "The.Terminator.1984.1080p.BluRay.x264-GRP",
+			wantAccepted: false,
+			wantContains: "title mismatch",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rule := MatchesMovie(tt.movie)
+			rule := MatchesTitle(tt.title)
 			candidate := NewCandidate(indexer.SearchResult{Title: tt.releaseTitle})
 			reason := rule(candidate)
 
 			if tt.wantAccepted && reason != "" {
-				t.Fatalf("MatchesMovie(%q %d)(%q) rejected with %q, want accepted", tt.movie.Title, tt.movie.Year, tt.releaseTitle, reason)
+				t.Fatalf("MatchesTitle(%q)(%q) rejected with %q, want accepted", tt.title, tt.releaseTitle, reason)
 			}
-			if !tt.wantAccepted && reason == "" {
-				t.Fatalf("MatchesMovie(%q %d)(%q) accepted, want rejected", tt.movie.Title, tt.movie.Year, tt.releaseTitle)
-			}
-			for _, substr := range tt.wantContains {
-				if !strings.Contains(reason, substr) {
-					t.Errorf("rejection reason %q does not contain %q", reason, substr)
+			if !tt.wantAccepted {
+				if reason == "" {
+					t.Fatalf("MatchesTitle(%q)(%q) accepted, want rejected", tt.title, tt.releaseTitle)
 				}
-			}
-			for _, substr := range tt.wantNotContains {
-				if strings.Contains(reason, substr) {
-					t.Errorf("rejection reason %q unexpectedly contains %q", reason, substr)
+				if tt.wantContains != "" && !strings.Contains(reason, tt.wantContains) {
+					t.Errorf("rejection reason %q does not contain %q", reason, tt.wantContains)
 				}
 			}
 		})
 	}
 }
 
+func TestMatchesYear(t *testing.T) {
+	tests := []struct {
+		name         string
+		year         int
+		releaseTitle string
+		wantAccepted bool
+		wantReason   string
+	}{
+		{
+			name:         "matching year accepted",
+			year:         1984,
+			releaseTitle: "Dune.1984.1080p.BluRay.x264-GRP",
+			wantAccepted: true,
+		},
+		{
+			name:         "one year before boundary rejected",
+			year:         1984,
+			releaseTitle: "Dune.1983.1080p.BluRay.x264-GRP",
+			wantAccepted: false,
+			wantReason:   "year mismatch: 1983 != 1984",
+		},
+		{
+			name:         "one year after boundary rejected",
+			year:         1984,
+			releaseTitle: "Dune.1985.1080p.BluRay.x264-GRP",
+			wantAccepted: false,
+			wantReason:   "year mismatch: 1985 != 1984",
+		},
+		{
+			name:         "remake year rejected",
+			year:         1984,
+			releaseTitle: "Dune.2021.1080p.WEB-DL.x264-GRP",
+			wantAccepted: false,
+			wantReason:   "year mismatch: 2021 != 1984",
+		},
+		{
+			name:         "sequel year rejected",
+			year:         1984,
+			releaseTitle: "Dune.Part.Two.2024.2160p.WEB-Dl.x265-FLUX",
+			wantAccepted: false,
+			wantReason:   "year mismatch: 2024 != 1984",
+		},
+		{
+			name:         "release with no year rejected",
+			year:         1984,
+			releaseTitle: "Dune.1080p.BluRay.x264-GRP",
+			wantAccepted: false,
+			wantReason:   "release name has no year",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rule := MatchesYear(tt.year)
+			candidate := NewCandidate(indexer.SearchResult{Title: tt.releaseTitle})
+			reason := rule(candidate)
+
+			if tt.wantAccepted && reason != "" {
+				t.Fatalf("MatchesYear(%d)(%q) rejected with %q, want accepted", tt.year, tt.releaseTitle, reason)
+			}
+			if !tt.wantAccepted && reason != tt.wantReason {
+				t.Errorf("MatchesYear(%d)(%q) = %q, want %q", tt.year, tt.releaseTitle, reason, tt.wantReason)
+			}
+		})
+	}
+}
+
 func TestQualityAllowed(t *testing.T) {
-	rule := QualityAllowed(quality.DefaultProfile())
+	profile := quality.DefaultProfile()
+	rule := QualityAllowed(profile)
 
 	tests := []struct {
 		name         string
 		quality      quality.Quality
 		wantAccepted bool
+		wantReason   string
 	}{
 		{
 			name:         "lowest allowed boundary",
@@ -173,21 +216,25 @@ func TestQualityAllowed(t *testing.T) {
 			name:         "just below allowed boundary",
 			quality:      quality.DVD,
 			wantAccepted: false,
+			wantReason:   "quality DVD is not allowed by profile HD-1080p",
 		},
 		{
 			name:         "just above allowed boundary",
 			quality:      quality.HDTV2160p,
 			wantAccepted: false,
+			wantReason:   "quality HDTV-2160p is not allowed by profile HD-1080p",
 		},
 		{
 			name:         "2160p BluRay rejected",
 			quality:      quality.Bluray2160p,
 			wantAccepted: false,
+			wantReason:   "quality Bluray-2160p is not allowed by profile HD-1080p",
 		},
 		{
 			name:         "unknown quality rejected",
 			quality:      quality.Unknown,
 			wantAccepted: false,
+			wantReason:   "quality Unknown is not allowed by profile HD-1080p",
 		},
 	}
 
@@ -197,8 +244,8 @@ func TestQualityAllowed(t *testing.T) {
 			if tt.wantAccepted && reason != "" {
 				t.Errorf("QualityAllowed(%v) rejected with %q, want accepted", tt.quality, reason)
 			}
-			if !tt.wantAccepted && reason == "" {
-				t.Errorf("QualityAllowed(%v) accepted, want rejected", tt.quality)
+			if !tt.wantAccepted && reason != tt.wantReason {
+				t.Errorf("QualityAllowed(%v) = %q, want %q", tt.quality, reason, tt.wantReason)
 			}
 		})
 	}
@@ -340,7 +387,8 @@ func TestEvaluate(t *testing.T) {
 		Monitored: true,
 	}
 	rules := []Rule{
-		MatchesMovie(movie),
+		MatchesTitle(movie.Title),
+		MatchesYear(movie.Year),
 		QualityAllowed(quality.DefaultProfile()),
 		MinimumSeeders(5),
 		SizeWithin(1*gib, 20*gib),
@@ -416,7 +464,7 @@ func TestEvaluate(t *testing.T) {
 		{
 			accepted:       false,
 			rejectionCount: 2,
-			reasonSubstrs:  []string{"Bluray-2160p", "above maximum"},
+			reasonSubstrs:  []string{"quality Bluray-2160p is not allowed by profile HD-1080p", "above maximum"},
 		},
 	}
 
@@ -439,4 +487,246 @@ func TestEvaluate(t *testing.T) {
 			}
 		}
 	}
+}
+
+func makeDecision(guid string, q quality.Quality, seeders int, sizeBytes int64, rejections ...string) Decision {
+	return Decision{
+		Candidate: Candidate{
+			Result: indexer.SearchResult{
+				GUID:      guid,
+				Seeders:   seeders,
+				SizeBytes: sizeBytes,
+			},
+			Quality: q,
+		},
+		Rejections: rejections,
+	}
+}
+
+func decisionGUIDs(decisions []Decision) []string {
+	guids := make([]string, len(decisions))
+	for i, d := range decisions {
+		guids[i] = d.Candidate.Result.GUID
+	}
+	return guids
+}
+
+func TestCompareDecisions(t *testing.T) {
+	const gib = int64(1 << 30)
+
+	tests := []struct {
+		name   string
+		first  Decision
+		second Decision
+		want   int // sign: -1 (first before second), 0 (equal), +1 (second before first)
+	}{
+		{
+			name:   "higher quality comes first even with fewer seeders",
+			first:  makeDecision("high-q", quality.Bluray1080p, 10, 8*gib),
+			second: makeDecision("low-q", quality.WEBDL1080p, 200, 8*gib),
+			want:   -1,
+		},
+		{
+			name:   "lower quality comes after higher quality even with more seeders",
+			first:  makeDecision("low-q", quality.WEBDL1080p, 200, 8*gib),
+			second: makeDecision("high-q", quality.Bluray1080p, 10, 8*gib),
+			want:   1,
+		},
+		{
+			name:   "same quality, more seeders comes first",
+			first:  makeDecision("more-seeders", quality.Bluray1080p, 50, 8*gib),
+			second: makeDecision("fewer-seeders", quality.Bluray1080p, 15, 8*gib),
+			want:   -1,
+		},
+		{
+			name:   "same quality, fewer seeders comes after",
+			first:  makeDecision("fewer-seeders", quality.Bluray1080p, 15, 8*gib),
+			second: makeDecision("more-seeders", quality.Bluray1080p, 50, 8*gib),
+			want:   1,
+		},
+		{
+			name:   "same quality and seeders, larger size comes first",
+			first:  makeDecision("larger", quality.Bluray1080p, 50, 12*gib),
+			second: makeDecision("smaller", quality.Bluray1080p, 50, 6*gib),
+			want:   -1,
+		},
+		{
+			name:   "same quality and seeders, smaller size comes after",
+			first:  makeDecision("smaller", quality.Bluray1080p, 50, 6*gib),
+			second: makeDecision("larger", quality.Bluray1080p, 50, 12*gib),
+			want:   1,
+		},
+		{
+			name:   "equal quality, seeders, and size",
+			first:  makeDecision("a", quality.Bluray1080p, 50, 8*gib),
+			second: makeDecision("b", quality.Bluray1080p, 50, 8*gib),
+			want:   0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := compareDecisions(tt.first, tt.second)
+			switch {
+			case tt.want < 0 && got >= 0:
+				t.Errorf("compareDecisions() = %d, want < 0", got)
+			case tt.want > 0 && got <= 0:
+				t.Errorf("compareDecisions() = %d, want > 0", got)
+			case tt.want == 0 && got != 0:
+				t.Errorf("compareDecisions() = %d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestRank(t *testing.T) {
+	const gib = int64(1 << 30)
+
+	t.Run("different quality: higher quality comes first even with fewer seeders", func(t *testing.T) {
+		input := []Decision{
+			makeDecision("webdl-many-seeders", quality.WEBDL1080p, 200, 8*gib),
+			makeDecision("bluray-few-seeders", quality.Bluray1080p, 10, 8*gib),
+		}
+
+		got := decisionGUIDs(Rank(input))
+		want := []string{"bluray-few-seeders", "webdl-many-seeders"}
+		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+			t.Errorf("Rank() order = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("same quality, different seeders: more seeders first", func(t *testing.T) {
+		input := []Decision{
+			makeDecision("few-seeders", quality.Bluray1080p, 10, 8*gib),
+			makeDecision("many-seeders", quality.Bluray1080p, 100, 8*gib),
+		}
+
+		got := decisionGUIDs(Rank(input))
+		want := []string{"many-seeders", "few-seeders"}
+		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+			t.Errorf("Rank() order = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("same quality and seeders, different size: larger comes first", func(t *testing.T) {
+		input := []Decision{
+			makeDecision("small", quality.Bluray1080p, 50, 4*gib),
+			makeDecision("large", quality.Bluray1080p, 50, 12*gib),
+		}
+
+		got := decisionGUIDs(Rank(input))
+		want := []string{"large", "small"}
+		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+			t.Errorf("Rank() order = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("rejected decisions are left out even if they would rank highest", func(t *testing.T) {
+		input := []Decision{
+			makeDecision("rejected-best", quality.Bluray2160p, 500, 40*gib, "quality not allowed"),
+			makeDecision("accepted-low", quality.HDTV720p, 10, 2*gib),
+			makeDecision("accepted-high", quality.Bluray1080p, 30, 10*gib),
+			makeDecision("rejected-other", quality.Bluray1080p, 100, 15*gib, "year mismatch"),
+		}
+
+		got := decisionGUIDs(Rank(input))
+		want := []string{"accepted-high", "accepted-low"}
+		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+			t.Errorf("Rank() order = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("input slice is not reordered", func(t *testing.T) {
+		input := []Decision{
+			makeDecision("first", quality.HDTV720p, 5, 2*gib),
+			makeDecision("second", quality.Bluray1080p, 50, 10*gib),
+			makeDecision("third", quality.WEBDL1080p, 20, 6*gib),
+		}
+		originalOrder := decisionGUIDs(input)
+
+		_ = Rank(input)
+
+		afterOrder := decisionGUIDs(input)
+		for i := range originalOrder {
+			if afterOrder[i] != originalOrder[i] {
+				t.Fatalf("input reordered by Rank(): got %v, want original %v", afterOrder, originalOrder)
+			}
+		}
+	})
+}
+
+func TestBest(t *testing.T) {
+	const gib = int64(1 << 30)
+
+	t.Run("returns highest ranked accepted decision", func(t *testing.T) {
+		tests := []struct {
+			name     string
+			input    []Decision
+			wantGUID string
+		}{
+			{
+				name: "different quality",
+				input: []Decision{
+					makeDecision("webdl-many-seeders", quality.WEBDL1080p, 200, 8*gib),
+					makeDecision("bluray-few-seeders", quality.Bluray1080p, 10, 8*gib),
+				},
+				wantGUID: "bluray-few-seeders",
+			},
+			{
+				name: "same quality, different seeders",
+				input: []Decision{
+					makeDecision("few-seeders", quality.Bluray1080p, 10, 8*gib),
+					makeDecision("many-seeders", quality.Bluray1080p, 100, 8*gib),
+				},
+				wantGUID: "many-seeders",
+			},
+			{
+				name: "same quality and seeders, different size",
+				input: []Decision{
+					makeDecision("small", quality.Bluray1080p, 50, 4*gib),
+					makeDecision("large", quality.Bluray1080p, 50, 12*gib),
+				},
+				wantGUID: "large",
+			},
+			{
+				name: "skips higher ranked rejected decision",
+				input: []Decision{
+					makeDecision("rejected-top", quality.Bluray2160p, 500, 40*gib, "quality not allowed"),
+					makeDecision("accepted", quality.WEBDL1080p, 20, 6*gib),
+				},
+				wantGUID: "accepted",
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				got, ok := Best(tt.input)
+				if !ok {
+					t.Fatalf("Best() ok = false, want true")
+				}
+				if got.Candidate.Result.GUID != tt.wantGUID {
+					t.Errorf("Best() GUID = %q, want %q", got.Candidate.Result.GUID, tt.wantGUID)
+				}
+			})
+		}
+	})
+
+	t.Run("empty list returns false", func(t *testing.T) {
+		if got, ok := Best(nil); ok {
+			t.Errorf("Best(nil) = (%+v, true), want (_, false)", got)
+		}
+		if got, ok := Best([]Decision{}); ok {
+			t.Errorf("Best([]) = (%+v, true), want (_, false)", got)
+		}
+	})
+
+	t.Run("all-rejected list returns false", func(t *testing.T) {
+		input := []Decision{
+			makeDecision("rejected-1", quality.Bluray1080p, 100, 10*gib, "year mismatch"),
+			makeDecision("rejected-2", quality.WEBDL1080p, 50, 6*gib, "seeders below minimum"),
+		}
+		if got, ok := Best(input); ok {
+			t.Errorf("Best(all rejected) = (%+v, true), want (_, false)", got)
+		}
+	})
 }

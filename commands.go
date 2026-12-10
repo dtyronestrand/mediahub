@@ -9,16 +9,24 @@ import (
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/api"
+	"github.com/dtyronestrand/mediahub/internal/decision"
 	"github.com/dtyronestrand/mediahub/internal/identify"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
+	"github.com/dtyronestrand/mediahub/internal/quality"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
 type releaseSearcher interface {
 	Search(query string) ([]indexer.SearchResult, error)
 }
+
+const (
+	minimumReleaseBytes = 500 * 1024 * 1024
+	maximumReleaseBytes = 20 * 1024 * 1024 * 1024
+	minimumSeeders      = 3
+)
 
 func cmdParse(out io.Writer, releaseName string) error {
 	release := parser.ParseRelease(releaseName)
@@ -51,18 +59,68 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 		fmt.Fprintf(out, "No releases found for %s (%d).\n", movie.Title, movie.Year)
 		return nil
 	}
+	candidates := make([]decision.Candidate, 0, len(results))
 	for _, result := range results {
-		rel := parser.ParseRelease(result.Title)
-		fmt.Fprintf(out, "%s | %s | %s | %s | %s | %d seeders\n",
-			result.Title,
-			rel.Resolution,
-			rel.Source,
-			rel.Codec,
-			humanSize(result.SizeBytes),
-			result.Seeders,
-		)
+		candidates = append(candidates, decision.NewCandidate(result))
 	}
+
+	profile := quality.DefaultProfile()
+	rules := []decision.Rule{
+		decision.MatchesTitle(movie.Title),
+		decision.MatchesYear(movie.Year),
+		decision.QualityAllowed(profile),
+		decision.MinimumSeeders(minimumSeeders),
+		decision.SizeWithin(minimumReleaseBytes, maximumReleaseBytes),
+	}
+
+	decisions := decision.Evaluate(candidates, rules)
+	accepted := decision.Rank(decisions)
+	var rejected []decision.Decision
+	for _, d := range decisions {
+		if !d.Accepted() {
+			rejected = append(rejected, d)
+		}
+	}
+
+	fmt.Fprintf(out, "Releases for %s (%d) [profile: %s]: %d found, %d accepted, %d rejected\n",
+		movie.Title, movie.Year, profile.Name, len(decisions), len(accepted), len(rejected))
+
+	if len(accepted) > 0 {
+		fmt.Fprintln(out)
+		fmt.Fprintln(out, "Accepted:")
+		for i, d := range accepted {
+			fmt.Fprintf(out, "%d. %s\n", i+1, formatCandidate(d.Candidate))
+		}
+	}
+
+	if len(rejected) > 0 {
+		fmt.Fprintln(out)
+		fmt.Fprintln(out, "Rejected:")
+		for _, d := range rejected {
+			fmt.Fprintf(out, "- %s\n", formatCandidate(d.Candidate))
+			for _, reason := range d.Rejections {
+				fmt.Fprintf(out, "  - %s\n", reason)
+			}
+		}
+	}
+
+	fmt.Fprintln(out)
+	best, ok := decision.Best(decisions)
+	if !ok {
+		fmt.Fprintln(out, "No acceptable release found.")
+		return nil
+	}
+	fmt.Fprintf(out, "Best: %s\n", formatCandidate(best.Candidate))
 	return nil
+}
+
+func formatCandidate(candidate decision.Candidate) string {
+	return fmt.Sprintf("%s | %s | %s | %d seeders",
+		candidate.Result.Title,
+		candidate.Quality,
+		humanSize(candidate.Result.SizeBytes),
+		candidate.Result.Seeders,
+	)
 }
 
 func cmdServe(lib *library.Library, address string) error {

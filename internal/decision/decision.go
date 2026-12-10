@@ -1,12 +1,13 @@
 package decision
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/dtyronestrand/mediahub/internal/indexer"
-	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
 	"github.com/dtyronestrand/mediahub/internal/quality"
 )
@@ -53,23 +54,32 @@ func NewCandidate(result indexer.SearchResult) Candidate {
 	}
 }
 
-func MatchesMovie(movie library.Movie) Rule {
-	var title = normalize(movie.Title)
+func MatchesTitle(title string) Rule {
+	normalized := normalize(title)
 	return func(candidate Candidate) string {
-		var reasons []string
-		if candidate.Release.Year == 0 || candidate.Release.Year != movie.Year {
-			reasons = append(reasons, fmt.Sprintf("year mismatch: %d != %d", candidate.Release.Year, movie.Year))
+		if normalize(candidate.Release.Title) != normalized {
+			return fmt.Sprintf("title mismatch: %s != %s", candidate.Release.Title, title)
 		}
-		if normalize(candidate.Release.Title) != title {
-			reasons = append(reasons, fmt.Sprintf("title mismatch: %s != %s", candidate.Release.Title, movie.Title))
-		}
-		return strings.Join(reasons, "; ")
+		return ""
 	}
 }
+
+func MatchesYear(year int) Rule {
+	return func(candidate Candidate) string {
+		if candidate.Release.Year == 0 {
+			return "release name has no year"
+		}
+		if candidate.Release.Year != year {
+			return fmt.Sprintf("year mismatch: %d != %d", candidate.Release.Year, year)
+		}
+		return ""
+	}
+}
+
 func QualityAllowed(profile quality.Profile) Rule {
 	return func(candidate Candidate) string {
 		if !profile.Allows(candidate.Quality) {
-			return fmt.Sprintf("quality %s not allowed by profile", candidate.Quality)
+			return fmt.Sprintf("quality %s is not allowed by profile %s", candidate.Quality, profile.Name)
 		}
 		return ""
 	}
@@ -117,4 +127,38 @@ func normalize(title string) string {
 		}
 		return -1
 	}, title)
+}
+
+func compareDecisions(first Decision, second Decision) int {
+	if result := cmp.Compare(second.Candidate.Quality, first.Candidate.Quality); result != 0 {
+		return result
+	}
+	if result := cmp.Compare(second.Candidate.Result.Seeders, first.Candidate.Result.Seeders); result != 0 {
+		return result
+	}
+	if result := cmp.Compare(second.Candidate.Result.SizeBytes, first.Candidate.Result.SizeBytes); result != 0 {
+		return result
+	}
+
+	return 0
+}
+
+func Rank(decisions []Decision) []Decision {
+	var accepted []Decision = make([]Decision, 0, len(decisions))
+	for _, decision := range decisions {
+		if decision.Accepted() {
+			accepted = append(accepted, decision)
+		}
+	}
+
+	slices.SortStableFunc(accepted, compareDecisions)
+	return accepted
+}
+
+func Best(decisions []Decision) (Decision, bool) {
+	var ranked []Decision = Rank(decisions)
+	if len(ranked) == 0 {
+		return Decision{}, false
+	}
+	return ranked[0], true
 }
