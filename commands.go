@@ -22,12 +22,6 @@ type releaseSearcher interface {
 	Search(query string) ([]indexer.SearchResult, error)
 }
 
-const (
-	minimumReleaseBytes = 500 * 1024 * 1024
-	maximumReleaseBytes = 20 * 1024 * 1024 * 1024
-	minimumSeeders      = 3
-)
-
 func cmdParse(out io.Writer, releaseName string) error {
 	release := parser.ParseRelease(releaseName)
 	fmt.Fprintf(out, "Parsed release: %s\n", releaseName)
@@ -59,19 +53,9 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 		fmt.Fprintf(out, "No releases found for %s (%d).\n", movie.Title, movie.Year)
 		return nil
 	}
-	candidates := make([]decision.Candidate, 0, len(results))
-	for _, result := range results {
-		candidates = append(candidates, decision.NewCandidate(result))
-	}
-
+	candidates := decision.NewCandidates(results)
 	profile := quality.DefaultProfile()
-	rules := []decision.Rule{
-		decision.MatchesTitle(movie.Title),
-		decision.MatchesYear(movie.Year),
-		decision.QualityAllowed(profile),
-		decision.MinimumSeeders(minimumSeeders),
-		decision.SizeWithin(minimumReleaseBytes, maximumReleaseBytes),
-	}
+	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
 
 	decisions := decision.Evaluate(candidates, rules)
 	accepted := decision.Rank(decisions)

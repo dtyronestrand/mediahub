@@ -730,3 +730,110 @@ func TestBest(t *testing.T) {
 		}
 	})
 }
+
+func TestMovieRules(t *testing.T) {
+	const (
+		mib = int64(1 << 20)
+		gib = int64(1 << 30)
+	)
+
+	movie := library.Movie{
+		TMDBID:    603,
+		Title:     "The Matrix",
+		Year:      1999,
+		Monitored: true,
+	}
+	profile := quality.DefaultProfile()
+	limits := Limits{
+		MinimumSeeders:   5,
+		MinimumSizeBytes: 1 * gib,
+		MaximumSizeBytes: 10 * gib,
+	}
+	rules := MovieRules(movie, profile, limits)
+
+	t.Run("candidate passing every rule gets no rejections", func(t *testing.T) {
+		candidates := NewCandidates([]indexer.SearchResult{
+			{
+				Title:     "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+				Seeders:   50,
+				SizeBytes: 8 * gib,
+			},
+		})
+
+		decisions := Evaluate(candidates, rules)
+		if len(decisions) != 1 {
+			t.Fatalf("Evaluate returned %d decisions, want 1", len(decisions))
+		}
+		if !decisions[0].Accepted() {
+			t.Errorf("decision rejected with %v, want no rejections", decisions[0].Rejections)
+		}
+	})
+
+	t.Run("candidate breaking every rule gets 5 rejections", func(t *testing.T) {
+		candidates := NewCandidates([]indexer.SearchResult{
+			{
+				Title:     "Dune.2021.2160p.BluRay.x265-GRP",
+				Seeders:   1,
+				SizeBytes: 30 * gib,
+			},
+		})
+
+		decisions := Evaluate(candidates, rules)
+		if len(decisions) != 1 {
+			t.Fatalf("Evaluate returned %d decisions, want 1", len(decisions))
+		}
+
+		wantSubstrs := []string{
+			"title mismatch",
+			"year mismatch",
+			"quality Bluray-2160p is not allowed by profile HD-1080p",
+			"seeders 1 below minimum 5",
+			"above maximum 10.0 GB",
+		}
+		got := decisions[0].Rejections
+		if len(got) != len(wantSubstrs) {
+			t.Fatalf("got %d rejections %v, want %d", len(got), got, len(wantSubstrs))
+		}
+		for i, want := range wantSubstrs {
+			if !strings.Contains(got[i], want) {
+				t.Errorf("rejection[%d] = %q, want substring %q", i, got[i], want)
+			}
+		}
+	})
+
+	t.Run("uses custom limits rather than defaults", func(t *testing.T) {
+		candidates := NewCandidates([]indexer.SearchResult{
+			{
+				// Passes DefaultLimits (3 seeders, 500 MiB..20 GiB) but fails custom limits (5 seeders, 1..10 GiB).
+				Title:     "The.Matrix.1999.1080p.BluRay.x264-SMALL",
+				Seeders:   4,
+				SizeBytes: 700 * mib,
+			},
+			{
+				// Passes DefaultLimits max (20 GiB) but exceeds custom max (10 GiB).
+				Title:     "The.Matrix.1999.1080p.BluRay.x264-LARGE",
+				Seeders:   10,
+				SizeBytes: 15 * gib,
+			},
+		})
+
+		decisions := Evaluate(candidates, rules)
+		if len(decisions) != 2 {
+			t.Fatalf("Evaluate returned %d decisions, want 2", len(decisions))
+		}
+
+		wantSmall := []string{"seeders 4 below minimum 5", "below minimum 1.0 GB"}
+		if len(decisions[0].Rejections) != len(wantSmall) {
+			t.Fatalf("small candidate got %d rejections %v, want %d", len(decisions[0].Rejections), decisions[0].Rejections, len(wantSmall))
+		}
+		for i, want := range wantSmall {
+			if !strings.Contains(decisions[0].Rejections[i], want) {
+				t.Errorf("small rejection[%d] = %q, want substring %q", i, decisions[0].Rejections[i], want)
+			}
+		}
+
+		if len(decisions[1].Rejections) != 1 || !strings.Contains(decisions[1].Rejections[0], "above maximum 10.0 GB") {
+			t.Errorf("large candidate rejections = %v, want single rejection containing %q", decisions[1].Rejections, "above maximum 10.0 GB")
+		}
+	})
+}

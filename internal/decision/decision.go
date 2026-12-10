@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/dtyronestrand/mediahub/internal/indexer"
+	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
 	"github.com/dtyronestrand/mediahub/internal/quality"
 )
@@ -25,6 +26,36 @@ type Decision struct {
 
 type Rule func(candidate Candidate) string
 
+type Limits struct {
+	MinimumSizeBytes int64
+	MaximumSizeBytes int64
+	MinimumSeeders   int
+}
+
+func DefaultLimits() Limits {
+	return Limits{
+		MinimumSizeBytes: 500 * 1024 * 1024,
+		MaximumSizeBytes: 20 * 1024 * 1024 * 1024,
+		MinimumSeeders:   3,
+	}
+}
+func MovieRules(movie library.Movie, profile quality.Profile, limits Limits) []Rule {
+	return []Rule{
+		MatchesTitle(movie.Title),
+		MatchesYear(movie.Year),
+		QualityAllowed(profile),
+		MinimumSeeders(limits.MinimumSeeders),
+		SizeWithin(limits.MinimumSizeBytes, limits.MaximumSizeBytes),
+	}
+}
+
+func NewCandidates(results []indexer.SearchResult) []Candidate {
+	candidates := make([]Candidate, 0, len(results))
+	for _, result := range results {
+		candidates = append(candidates, NewCandidate(result))
+	}
+	return candidates
+}
 func (decision Decision) Accepted() bool {
 	return len(decision.Rejections) == 0
 }
