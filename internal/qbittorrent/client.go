@@ -80,3 +80,30 @@ func (c *Client) Login() error {
 		return fmt.Errorf("qbitorrent: unexpected login response: %d ", response.StatusCode)
 	}
 }
+
+func (c *Client) Version() (string, error) {
+	request, err := http.NewRequest(http.MethodGet, c.baseURL+"/api/v2/app/version", nil)
+	if err != nil {
+		return "", fmt.Errorf("building version request failed: %w", err)
+	}
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("getting qbittorrent version: %w", err)
+	}
+	defer response.Body.Close()
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(response.Body, 1024))
+	if err != nil {
+		return "", fmt.Errorf("reading version response: %w", err)
+	}
+	var body string = strings.TrimSpace(string(bodyBytes))
+
+	switch response.StatusCode {
+	case http.StatusOK:
+		return body, nil
+	case http.StatusUnauthorized:
+		return "", ErrNotLoggedIN
+	default:
+		return "", fmt.Errorf("qbitorrent version: unexpected status: %d ", response.StatusCode)
+	}
+}
