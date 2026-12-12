@@ -6,15 +6,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"testing"
 	"time"
 )
 
 var (
 	ErrInvalidCredentials = errors.New("qbittorrent: invalid username or password")
 	ErrIPBanned           = errors.New("qbittorrent: IP address is banned after too many failed logins")
-	ErrNotLoggedIN        = errors.New("qbittorrent: not logged in")
+	ErrNotLoggedIn        = errors.New("qbittorrent: not logged in")
 )
 
 type Client struct {
@@ -77,7 +79,7 @@ func (c *Client) Login() error {
 	case http.StatusForbidden:
 		return ErrIPBanned
 	default:
-		return fmt.Errorf("qbitorrent: unexpected login response: %d ", response.StatusCode)
+		return fmt.Errorf("qbittorrent: unexpected login response: %d ", response.StatusCode)
 	}
 }
 
@@ -101,9 +103,31 @@ func (c *Client) Version() (string, error) {
 	switch response.StatusCode {
 	case http.StatusOK:
 		return body, nil
-	case http.StatusUnauthorized:
-		return "", ErrNotLoggedIN
+	case http.StatusForbidden:
+		return "", ErrNotLoggedIn
 	default:
-		return "", fmt.Errorf("qbitorrent version: unexpected status: %d ", response.StatusCode)
+		return "", fmt.Errorf("qbittorrent version: unexpected status: %d ", response.StatusCode)
+	}
+}
+func TestNewClientTrimsTrailingSlash(t *testing.T) {
+	var gotPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	client, err := NewClient(server.URL+"/", "admin", "password")
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	err = client.Login()
+	if err != nil {
+		t.Fatalf("Login() error = %v", err)
+	}
+
+	if gotPath != "/api/v2/auth/login" {
+		t.Errorf("Login() request path = %q, want %q", gotPath, "/api/v2/auth/login")
 	}
 }

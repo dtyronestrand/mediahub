@@ -7,14 +7,18 @@ import (
 
 	"github.com/caarlos0/env/v11"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
+	"github.com/dtyronestrand/mediahub/internal/qbittorrent"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	TMDBToken     string `env:"TMDB_TOKEN"`
-	IndexerURL    string `env:"INDEXER_URL"`
-	IndexerAPIKey string `env:"INDEXER_API_KEY"`
+	TMDBToken           string `env:"TMDB_TOKEN"`
+	IndexerURL          string `env:"INDEXER_URL"`
+	IndexerAPIKey       string `env:"INDEXER_API_KEY"`
+	QbittorrentURL      string `env:"QBITTORRENT_URL"`
+	QbittorrentUsername string `env:"QBITTORRENT_USERNAME"`
+	QbittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
 }
 
 func getConfig() (Config, error) {
@@ -57,4 +61,15 @@ func newIndexerClient() (*indexer.Client, error) {
 		return nil, errors.New("INDEXER_URL and INDEXER_API_KEY environment variables must be set")
 	}
 	return indexer.NewClient(cfg.IndexerURL, cfg.IndexerAPIKey), nil
+}
+
+func newDownloadClient() (*qbittorrent.Client, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.QbittorrentURL == "" || cfg.QbittorrentUsername == "" || cfg.QbittorrentPassword == "" {
+		return nil, errors.New("QBITTORRENT_URL, QBITTORRENT_USERNAME, and QBITTORRENT_PASSWORD environment variables must be set")
+	}
+	return qbittorrent.NewClient(cfg.QbittorrentURL, cfg.QbittorrentUsername, cfg.QbittorrentPassword)
 }

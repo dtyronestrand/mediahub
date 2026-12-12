@@ -27,6 +27,7 @@ func run() error {
 	var serve bool
 	var addr string
 	var releases int
+	var checkDownloader bool
 
 	flag.IntVar(&releases, "releases", 0, "TMDB ID of a movie to fetch releases for")
 	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
@@ -39,7 +40,7 @@ func run() error {
 	flag.StringVar(&parseName, "parse", "", "Parse a release name and print its fields")
 	flag.StringVar(&searchMovie, "search", "", "Search for a movie title using TMDB API")
 	flag.StringVar(&identifyMovie, "identify", "", "Identify a movie from a release name using TMDB API")
-
+	flag.BoolVar(&checkDownloader, "check-downloader", false, "Check if the downloader is running and authenticated")
 	flag.Parse()
 
 	if parseName != "" {
@@ -69,6 +70,12 @@ func run() error {
 			return fmt.Errorf("creating indexer client: %w", err)
 		}
 		return cmdReleases(os.Stdout, lib, searcher, releases)
+	case checkDownloader:
+		client, err := newDownloadClient()
+		if err != nil {
+			return fmt.Errorf("creating download client: %w", err)
+		}
+		return cmdCheckDownloader(os.Stdout, client)
 	case flag.NArg() == 1:
 		return cmdScan(os.Stdout, flag.Arg(0), minimumSize)
 

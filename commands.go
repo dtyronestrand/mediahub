@@ -14,6 +14,7 @@ import (
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/parser"
+	"github.com/dtyronestrand/mediahub/internal/qbittorrent"
 	"github.com/dtyronestrand/mediahub/internal/quality"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
@@ -242,4 +243,19 @@ func tmdbToLibraryMovie(tmdbMovie tmdb.Movie) library.Movie {
 		AddedOn:   time.Now(),
 		Monitored: true,
 	}
+}
+
+func cmdCheckDownloader(out io.Writer, client *qbittorrent.Client) error {
+	err := client.Login()
+	if err != nil {
+		return fmt.Errorf("logging into qBittorrent: %w", err)
+	}
+
+	version, err := client.Version()
+	if err != nil {
+		return fmt.Errorf("getting qBittorrent version: %w", err)
+	}
+
+	fmt.Fprintf(out, "Connected to qBittorrent %s\n", version)
+	return nil
 }

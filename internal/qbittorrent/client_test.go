@@ -116,7 +116,7 @@ func TestLoginUnexpectedStatus(t *testing.T) {
 	if err == nil {
 		t.Errorf("Login() error = %v, want non-nil error", err)
 	}
-	if errors.Is(err, ErrInvalidCredentials) || errors.Is(err, ErrIPBanned) || errors.Is(err, ErrNotLoggedIN) {
+	if errors.Is(err, ErrInvalidCredentials) || errors.Is(err, ErrIPBanned) || errors.Is(err, ErrNotLoggedIn) {
 		t.Errorf("Login() error = %v, want a different error", err)
 	}
 	if strings.Contains(err.Error(), "the-test-password") {
@@ -127,12 +127,12 @@ func TestLoginUnexpectedStatus(t *testing.T) {
 func TestVersionUsesLoginCookie(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v2/auth/login", func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test-sesstion"})
+		http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test-session", Path: "/"})
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /api/v2/app/version", func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie("SID")
-		if err != nil || cookie.Value != "test-sesstion" {
+		if err != nil || cookie.Value != "test-session" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -168,8 +168,8 @@ func TestVersionUsesLoginCookie(t *testing.T) {
 		}
 
 		version, err := client.Version()
-		if !errors.Is(err, ErrNotLoggedIN) {
-			t.Errorf("Version() error = %v, want %v", err, ErrNotLoggedIN)
+		if !errors.Is(err, ErrNotLoggedIn) {
+			t.Errorf("Version() error = %v, want %v", err, ErrNotLoggedIn)
 		}
 		if version != "" {
 			t.Errorf("Version() = %v, want empty string", version)
