@@ -226,3 +226,129 @@ func TestNewClientTrimsTrailingSlash(t *testing.T) {
 		})
 	}
 }
+
+func TestAddTorrent(t *testing.T) {
+	tests := []struct {
+		name         string
+		serverStatus int
+		serverBody   string
+		wantErr      error
+	}{
+		{
+			name:         "5.2+ accepted for background fetch",
+			serverStatus: http.StatusAccepted,
+			serverBody:   "",
+			wantErr:      nil,
+		},
+		{
+			name:         "5.2+ added immediately",
+			serverStatus: http.StatusOK,
+			serverBody:   "",
+			wantErr:      nil,
+		},
+		{
+			name:         "old version success",
+			serverStatus: http.StatusOK,
+			serverBody:   "",
+			wantErr:      nil,
+		},
+		{
+			name:         "old version failure",
+			serverStatus: http.StatusOK,
+			serverBody:   "Fails.",
+			wantErr:      ErrTorrentRejected,
+		},
+		{
+			name:         "already exists",
+			serverStatus: http.StatusConflict,
+			serverBody:   "",
+			wantErr:      ErrTorrentRejected,
+		},
+		{
+			name:         "invalid torrent",
+			serverStatus: http.StatusUnsupportedMediaType,
+			serverBody:   "",
+			wantErr:      ErrTorrentRejected,
+		},
+		{
+			name:         "not logged in",
+			serverStatus: http.StatusForbidden,
+			serverBody:   "",
+			wantErr:      ErrNotLoggedIn,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotMethod string
+			var gotPath string
+			var gotContentType string
+			var gotURLs string
+			var gotCategory string
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotMethod = r.Method
+				gotPath = r.URL.Path
+				gotContentType = r.Header.Get("Content-Type")
+				gotURLs = r.FormValue("urls")
+				gotCategory = r.FormValue("category")
+
+				w.WriteHeader(tc.serverStatus)
+				fmt.Fprint(w, tc.serverBody)
+			}))
+			defer server.Close()
+
+			const testURL = "https://indexer.example/download/1?apikey=secret123"
+
+			client, err := NewClient(server.URL, "admin", "the-test-password")
+			if err != nil {
+				t.Fatalf("NewClient() error = %v", err)
+			}
+
+			err = client.AddTorrent(testURL, "mediahub")
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("AddTorrent() error = %v, want %v", err, tc.wantErr)
+			}
+
+			if gotMethod != http.MethodPost {
+				t.Errorf("AddTorrent() sent method = %v, want %v", gotMethod, http.MethodPost)
+			}
+			if gotPath != "/api/v2/torrents/add" {
+				t.Errorf("AddTorrent() sent path = %v, want %v", gotPath, "/api/v2/torrents/add")
+			}
+			if !strings.HasPrefix(gotContentType, "multipart/form-data; boundary=") {
+				t.Errorf("AddTorrent() sent Content-Type = %v, want it to start with %q", gotContentType, "multipart/form-data; boundary=")
+			}
+			if gotURLs != testURL {
+				t.Errorf("AddTorrent() sent urls = %v, want %v", gotURLs, testURL)
+			}
+			if gotCategory != "mediahub" {
+				t.Errorf("AddTorrent() sent category = %v, want %v", gotCategory, "mediahub")
+			}
+		})
+	}
+}
+
+func TestAddTorrentErrorDoesNotLeakURL(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	const testURL = "https://indexer.example/download/1?apikey=secret123"
+
+	client, err := NewClient(server.URL, "admin", "the-test-password")
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	err = client.AddTorrent(testURL, "mediahub")
+	if err == nil {
+		t.Fatal("AddTorrent() error = nil, want non-nil error")
+	}
+	if strings.Contains(err.Error(), testURL) {
+		t.Errorf("AddTorrent() error %q contains the download URL", err.Error())
+	}
+	if strings.Contains(err.Error(), "secret123") {
+		t.Errorf("AddTorrent() error %q contains the API key", err.Error())
+	}
+}

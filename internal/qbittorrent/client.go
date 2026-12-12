@@ -1,9 +1,11 @@
 package qbittorrent
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -15,6 +17,7 @@ var (
 	ErrInvalidCredentials = errors.New("qbittorrent: invalid username or password")
 	ErrIPBanned           = errors.New("qbittorrent: IP address is banned after too many failed logins")
 	ErrNotLoggedIn        = errors.New("qbittorrent: not logged in")
+	ErrTorrentRejected    = errors.New("qbittorrent: torrent was not added`")
 )
 
 type Client struct {
@@ -105,5 +108,58 @@ func (c *Client) Version() (string, error) {
 		return "", ErrNotLoggedIn
 	default:
 		return "", fmt.Errorf("qbittorrent version: unexpected status: %d", response.StatusCode)
+	}
+}
+
+func (c *Client) AddTorrent(downloadURL string, category string) error {
+	var body bytes.Buffer
+	var writer *multipart.Writer = multipart.NewWriter(&body)
+	if err := writer.WriteField("urls", downloadURL); err != nil {
+		return fmt.Errorf("writing urls field: %w", err)
+	}
+	if err := writer.WriteField("category", category); err != nil {
+		return fmt.Errorf("writing category field: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("closing multipart writer: %w", err)
+	}
+
+	request, err := http.NewRequest(http.MethodPost, c.baseURL+"/api/v2/torrents/add", &body)
+	if err != nil {
+		return fmt.Errorf("building add torrent request: %w", err)
+	}
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+
+	response, err := c.httpClient.Do(request)
+
+	if err != nil {
+		return fmt.Errorf("adding torrent to qbittorrent: %w", err)
+	}
+
+	defer response.Body.Close()
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(response.Body, 1024))
+	if err != nil {
+		return fmt.Errorf("reading add torrent response: %w", err)
+	}
+
+	var responseBody string = strings.TrimSpace(string(bodyBytes))
+
+	switch response.StatusCode {
+	case http.StatusAccepted:
+		return nil
+	case http.StatusOK:
+		if responseBody == "Fails." {
+			return ErrTorrentRejected
+		}
+		return nil
+	case http.StatusConflict:
+		return ErrTorrentRejected
+	case http.StatusUnsupportedMediaType:
+		return ErrTorrentRejected
+	case http.StatusForbidden:
+		return ErrNotLoggedIn
+	default:
+		return fmt.Errorf("qbittorrent add torrent: unexpected status: %d", response.StatusCode)
 	}
 }
