@@ -23,6 +23,13 @@ type releaseSearcher interface {
 	Search(query string) ([]indexer.SearchResult, error)
 }
 
+type torrentAdder interface {
+	Login() error
+	AddTorrent(downloadURL string, category string) error
+}
+
+const downloadCategory = "mediahub"
+
 func cmdParse(out io.Writer, releaseName string) error {
 	release := parser.ParseRelease(releaseName)
 	fmt.Fprintf(out, "Parsed release: %s\n", releaseName)
@@ -36,7 +43,41 @@ func cmdParse(out io.Writer, releaseName string) error {
 	fmt.Fprintf(out, "Group:      %s\n", release.Group)
 	return nil
 }
+func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, downloader torrentAdder, tmdbID int) error {
+	movie, err := lib.Get(tmdbID)
+	if err != nil {
+		if errors.Is(err, library.ErrMovieNotFound) {
+			return fmt.Errorf("movie %d not in library", tmdbID)
+		}
+		return fmt.Errorf("getting movie from library: %w", err)
+	}
+	results, err := searcher.Search(movie.SearchQuery())
+	if err != nil {
+		return fmt.Errorf("searching for releases: %w", err)
+	}
+	candidates := decision.NewCandidates(results)
+	profile := quality.DefaultProfile()
+	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
+	decisions := decision.Evaluate(candidates, rules)
+	best, ok := decision.Best(decisions)
+	if !ok {
+		fmt.Fprintf(out, "No acceptable release found for %s (%d)\n", movie.Title, movie.Year)
 
+		return nil
+	}
+	downloader.Login()
+	if err != nil {
+		return fmt.Errorf("logging into qbittorrent: %w", err)
+	}
+
+	err = downloader.AddTorrent(best.Candidate.Result.DownloadURL, downloadCategory)
+	if err != nil {
+		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.DownloadURL, err)
+	}
+
+	fmt.Fprintf(out, "sent to qBittorrent: %\n", formatCandidate(best.Candidate))
+	return nil
+}
 func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, tmdbID int) error {
 	movie, err := lib.Get(tmdbID)
 	if err != nil {
