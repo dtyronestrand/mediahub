@@ -65,14 +65,14 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 
 		return nil
 	}
-	downloader.Login()
+	err = downloader.Login()
 	if err != nil {
 		return fmt.Errorf("logging into qbittorrent: %w", err)
 	}
 
 	err = downloader.AddTorrent(best.Candidate.Result.DownloadURL, downloadCategory)
 	if err != nil {
-		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.DownloadURL, err)
+		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.Title, err)
 	}
 
 	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(best.Candidate))

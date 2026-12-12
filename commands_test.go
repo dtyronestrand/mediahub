@@ -10,6 +10,7 @@ import (
 
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/qbittorrent"
 )
 
 func openTestLibrary(t *testing.T) *library.Library {
@@ -147,20 +148,26 @@ func (s *stubTorrentAdder) AddTorrent(downloadURL, category string) error {
 	return s.addErr
 }
 
+func openMatrixLibrary(t *testing.T) *library.Library {
+	t.Helper()
+	lib := openTestLibrary(t)
+	if err := lib.Add(library.Movie{
+		TMDBID:    603,
+		Title:     "The Matrix",
+		Year:      1999,
+		AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+		Monitored: true,
+	}); err != nil {
+		t.Fatalf("lib.Add() error = %v", err)
+	}
+	return lib
+}
+
 func TestCmdGrab(t *testing.T) {
 	const gib = int64(1 << 30)
 
 	t.Run("sends the best release to the downloader", func(t *testing.T) {
-		lib := openTestLibrary(t)
-		if err := lib.Add(library.Movie{
-			TMDBID:    603,
-			Title:     "The Matrix",
-			Year:      1999,
-			AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
-			Monitored: true,
-		}); err != nil {
-			t.Fatalf("lib.Add() error = %v", err)
-		}
+		lib := openMatrixLibrary(t)
 
 		searcher := &stubReleaseSearcher{
 			results: []indexer.SearchResult{
@@ -187,8 +194,8 @@ func TestCmdGrab(t *testing.T) {
 			t.Fatalf("cmdGrab() error = %v", err)
 		}
 
-		if downloader.addCalls != 1 {
-			t.Errorf("downloader.AddTorrent calls = %d, want 1", downloader.addCalls)
+		if downloader.loginCalls != 1 {
+			t.Errorf("downloader.Login calls = %d, want 1", downloader.loginCalls)
 		}
 		if downloader.addCalls != 1 {
 			t.Errorf("downloader.AddTorrent calls = %d, want 1", downloader.addCalls)
@@ -205,6 +212,101 @@ func TestCmdGrab(t *testing.T) {
 		}
 		if strings.Contains(out.String(), "apikey") {
 			t.Errorf("cmdGrab() output contains apikey: %q", out.String())
+		}
+	})
+
+	t.Run("no acceptable release", func(t *testing.T) {
+		lib := openMatrixLibrary(t)
+		searcher := &stubReleaseSearcher{
+			results: []indexer.SearchResult{
+				{
+					Title:       "The.Matrix.2021.1080p.WEB-DL.x264-GRP",
+					SizeBytes:   6 * gib,
+					Seeders:     50,
+					DownloadURL: "https://indexer.example/download/grp?apikey=secret123",
+				},
+			},
+		}
+		downloader := &stubTorrentAdder{}
+
+		var out bytes.Buffer
+		err := cmdGrab(&out, lib, searcher, downloader, 603)
+		if err != nil {
+			t.Fatalf("cmdGrab() error = %v", err)
+		}
+
+		want := "No acceptable release found for The Matrix (1999)\n"
+		if got := out.String(); got != want {
+			t.Errorf("cmdGrab() output = %q, want %q", got, want)
+		}
+		if downloader.loginCalls != 0 {
+			t.Errorf("downloader.Login calls = %d, want 0", downloader.loginCalls)
+		}
+		if downloader.addCalls != 0 {
+			t.Errorf("downloader.AddTorrent calls = %d, want 0", downloader.addCalls)
+		}
+	})
+
+	t.Run("login fails", func(t *testing.T) {
+		lib := openMatrixLibrary(t)
+		searcher := &stubReleaseSearcher{
+			results: []indexer.SearchResult{
+				{
+					Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+					SizeBytes:   8 * gib,
+					Seeders:     42,
+					DownloadURL: "https://indexer.example/download/sparks?apikey=secret123",
+				},
+			},
+		}
+		downloader := &stubTorrentAdder{loginErr: qbittorrent.ErrInvalidCredentials}
+
+		var out bytes.Buffer
+		err := cmdGrab(&out, lib, searcher, downloader, 603)
+		if err == nil {
+			t.Fatal("cmdGrab() succeeded, want error")
+		}
+		if !errors.Is(err, qbittorrent.ErrInvalidCredentials) {
+			t.Errorf("cmdGrab() error = %v, want %v", err, qbittorrent.ErrInvalidCredentials)
+		}
+		if downloader.addCalls != 0 {
+			t.Errorf("downloader.AddTorrent calls = %d, want 0", downloader.addCalls)
+		}
+		if got := out.String(); got != "" {
+			t.Errorf("cmdGrab() output = %q, want empty", got)
+		}
+	})
+
+	t.Run("add fails", func(t *testing.T) {
+		lib := openMatrixLibrary(t)
+		searcher := &stubReleaseSearcher{
+			results: []indexer.SearchResult{
+				{
+					Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+					SizeBytes:   8 * gib,
+					Seeders:     42,
+					DownloadURL: "https://indexer.example/download/sparks?apikey=secret123",
+				},
+			},
+		}
+		downloader := &stubTorrentAdder{addErr: qbittorrent.ErrTorrentRejected}
+
+		var out bytes.Buffer
+		err := cmdGrab(&out, lib, searcher, downloader, 603)
+		if err == nil {
+			t.Fatal("cmdGrab() succeeded, want error")
+		}
+		if !errors.Is(err, qbittorrent.ErrTorrentRejected) {
+			t.Errorf("cmdGrab() error = %v, want %v", err, qbittorrent.ErrTorrentRejected)
+		}
+		if strings.Contains(err.Error(), "apikey") {
+			t.Errorf("cmdGrab() error contains apikey: %q", err.Error())
+		}
+		if !strings.Contains(err.Error(), "The.Matrix.1999.1080p.BluRay.x264-SPARKS") {
+			t.Errorf("cmdGrab() error = %q, want it to contain release title", err.Error())
+		}
+		if got := out.String(); got != "" {
+			t.Errorf("cmdGrab() output = %q, want empty", got)
 		}
 	})
 }
