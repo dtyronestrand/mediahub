@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -121,6 +122,89 @@ func TestCmdRemove(t *testing.T) {
 
 		if _, err := lib.Get(603); err != nil {
 			t.Errorf("existing movie should remain in library, lib.Get(603) error = %v", err)
+		}
+	})
+}
+
+type stubTorrentAdder struct {
+	loginErr     error
+	addErr       error
+	loginCalls   int
+	addCalls     int
+	lastURL      string
+	lastCategory string
+}
+
+func (s *stubTorrentAdder) Login() error {
+	s.loginCalls++
+	return s.loginErr
+}
+
+func (s *stubTorrentAdder) AddTorrent(downloadURL, category string) error {
+	s.addCalls++
+	s.lastURL = downloadURL
+	s.lastCategory = category
+	return s.addErr
+}
+
+func TestCmdGrab(t *testing.T) {
+	const gib = int64(1 << 30)
+
+	t.Run("sends the best release to the downloader", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.Add(library.Movie{
+			TMDBID:    603,
+			Title:     "The Matrix",
+			Year:      1999,
+			AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+			Monitored: true,
+		}); err != nil {
+			t.Fatalf("lib.Add() error = %v", err)
+		}
+
+		searcher := &stubReleaseSearcher{
+			results: []indexer.SearchResult{
+				{
+					Title:       "The.Matrix.1999.1080p.WEB-DL.x264-FLUX",
+					SizeBytes:   6 * gib,
+					Seeders:     100,
+					DownloadURL: "https://indexer.example/download/flux?apikey=secret123",
+				},
+				{
+					Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+					SizeBytes:   8 * gib,
+					Seeders:     42,
+					DownloadURL: "https://indexer.example/download/sparks?apikey=secret123",
+				},
+			},
+		}
+
+		downloader := &stubTorrentAdder{}
+
+		var out bytes.Buffer
+		err := cmdGrab(&out, lib, searcher, downloader, 603)
+		if err != nil {
+			t.Fatalf("cmdGrab() error = %v", err)
+		}
+
+		if downloader.addCalls != 1 {
+			t.Errorf("downloader.AddTorrent calls = %d, want 1", downloader.addCalls)
+		}
+		if downloader.addCalls != 1 {
+			t.Errorf("downloader.AddTorrent calls = %d, want 1", downloader.addCalls)
+		}
+		if downloader.lastURL != "https://indexer.example/download/sparks?apikey=secret123" {
+			t.Errorf("downloader.AddTorrent lastURL = %q, want %q", downloader.lastURL, "https://indexer.example/download/sparks?apikey=secret123")
+		}
+		if downloader.lastCategory != downloadCategory {
+			t.Errorf("downloader.AddTorrent lastCategory = %q, want %q", downloader.lastCategory, downloadCategory)
+		}
+
+		if got := out.String(); got != "sent to qBittorrent: The.Matrix.1999.1080p.BluRay.x264-SPARKS | Bluray-1080p | 8.0 GB | 42 seeders\n" {
+			t.Errorf("cmdGrab() output = %q, want %q", got, "sent to qBittorrent: The.Matrix.1999.1080p.BluRay.x264-SPARKS | Bluray-1080p | 8.0 GB | 42 seeders\n")
+		}
+		if strings.Contains(out.String(), "apikey") {
+			t.Errorf("cmdGrab() output contains apikey: %q", out.String())
 		}
 	})
 }

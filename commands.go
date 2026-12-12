@@ -75,9 +75,11 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.DownloadURL, err)
 	}
 
-	fmt.Fprintf(out, "sent to qBittorrent: %\n", formatCandidate(best.Candidate))
+	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(best.Candidate))
 	return nil
 }
+
+// Consider a helper function to share get, search, and evaluate logic between cmdGrab and cmdReleases to reduce code duplication.
 func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, tmdbID int) error {
 	movie, err := lib.Get(tmdbID)
 	if err != nil {
