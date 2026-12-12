@@ -176,3 +176,53 @@ func TestVersionUsesLoginCookie(t *testing.T) {
 		}
 	})
 }
+
+func TestNewClientTrimsTrailingSlash(t *testing.T) {
+	tests := []struct {
+		name   string
+		suffix string
+	}{
+		{
+			name:   "single trailing slash",
+			suffix: "/",
+		},
+		{
+			name:   "multiple trailing slashes",
+			suffix: "///",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotPath string
+			var gotReferer string
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				gotReferer = r.Header.Get("Referer")
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer server.Close()
+
+			client, err := NewClient(server.URL+tc.suffix, "admin", "the-test-password")
+			if err != nil {
+				t.Fatalf("NewClient() error = %v", err)
+			}
+
+			if client.baseURL != server.URL {
+				t.Errorf("NewClient() baseURL = %q, want %q", client.baseURL, server.URL)
+			}
+
+			if err := client.Login(); err != nil {
+				t.Fatalf("Login() error = %v", err)
+			}
+
+			if gotPath != "/api/v2/auth/login" {
+				t.Errorf("Login() sent path = %q, want %q", gotPath, "/api/v2/auth/login")
+			}
+			if gotReferer != server.URL {
+				t.Errorf("Login() sent Referer = %q, want %q", gotReferer, server.URL)
+			}
+		})
+	}
+}

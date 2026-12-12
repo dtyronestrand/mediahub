@@ -16,9 +16,9 @@ type Config struct {
 	TMDBToken           string `env:"TMDB_TOKEN"`
 	IndexerURL          string `env:"INDEXER_URL"`
 	IndexerAPIKey       string `env:"INDEXER_API_KEY"`
-	QbittorrentURL      string `env:"QBITTORRENT_URL"`
-	QbittorrentUsername string `env:"QBITTORRENT_USERNAME"`
-	QbittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
+	QBittorrentURL      string `env:"QBITTORRENT_URL"`
+	QBittorrentUsername string `env:"QBITTORRENT_USERNAME"`
+	QBittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
 }
 
 func getConfig() (Config, error) {
@@ -68,8 +68,8 @@ func newDownloadClient() (*qbittorrent.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.QbittorrentURL == "" || cfg.QbittorrentUsername == "" || cfg.QbittorrentPassword == "" {
+	if cfg.QBittorrentURL == "" || cfg.QBittorrentUsername == "" || cfg.QBittorrentPassword == "" {
 		return nil, errors.New("QBITTORRENT_URL, QBITTORRENT_USERNAME, and QBITTORRENT_PASSWORD environment variables must be set")
 	}
-	return qbittorrent.NewClient(cfg.QbittorrentURL, cfg.QbittorrentUsername, cfg.QbittorrentPassword)
+	return qbittorrent.NewClient(cfg.QBittorrentURL, cfg.QBittorrentUsername, cfg.QBittorrentPassword)
 }
