@@ -29,6 +29,7 @@ func run() error {
 	var releases int
 	var checkDownloader bool
 	var grab int
+	var showDownloads bool
 
 	flag.IntVar(&releases, "releases", 0, "TMDB ID of a movie to fetch releases for")
 	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
@@ -43,6 +44,8 @@ func run() error {
 	flag.StringVar(&identifyMovie, "identify", "", "Identify a movie from a release name using TMDB API")
 	flag.BoolVar(&checkDownloader, "check-downloader", false, "Check if the downloader is running and authenticated")
 	flag.IntVar(&grab, "grab", 0, "Grab a release for a movie by TMDB ID")
+	flag.BoolVar(&showDownloads, "downloads", false, "Show in-progress downloads and their progress in qbittorrent")
+
 	flag.Parse()
 
 	if parseName != "" {
@@ -82,6 +85,12 @@ func run() error {
 			return fmt.Errorf("creating indexer client: %w", err)
 		}
 		return cmdReleases(os.Stdout, lib, searcher, releases)
+	case showDownloads:
+		client, err := newDownloadClient()
+		if err != nil {
+			return fmt.Errorf("creating download client: %w", err)
+		}
+		return cmdDownloads(os.Stdout, lib, client)
 	case checkDownloader:
 		client, err := newDownloadClient()
 		if err != nil {

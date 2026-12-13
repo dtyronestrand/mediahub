@@ -137,7 +137,10 @@ func cmdDownloads(out io.Writer, lib *library.Library, lister torrentLister) err
 	for _, download := range downloads {
 		torrent, found := findTorrentByTag(torrents, movieTag(download.TMDBID))
 		if !found {
-			fmt.Fprintf(out, "Download not found in qBittorrent: %s\n", download.ReleaseTitle)
+			fmt.Fprintf(out, "%s | %s | not found in qBittorrent\n",
+				download.ReleaseTitle,
+				download.Quality,
+			)
 			continue
 		}
 		fmt.Fprintf(out, "%s | %s | %.0f%% | %s\n",
