@@ -121,3 +121,43 @@ func TestActiveDownloads(t *testing.T) {
 		t.Errorf("ActiveDownloads returned downloads in unexpected order: %+v", downloads)
 	}
 }
+
+func TestUpdateDownloadStatusCompletedAllowsNewGrab(t *testing.T) {
+	lib := openTestLibrary(t)
+
+	first, err := lib.AddDownload(sampleDownload(841))
+	if err != nil {
+		t.Fatalf("AddDownload returned an error: %v", err)
+	}
+
+	err = lib.UpdateDownloadStatus(first.ID, DownloadStatusCompleted)
+	if err != nil {
+		t.Fatalf("UpdateDownloadStatus returned an error: %v", err)
+	}
+
+	_, found, err := lib.ActiveDownload(841)
+	if err != nil {
+		t.Fatalf("ActiveDownload returned an error: %v", err)
+	}
+	if found {
+		t.Fatalf("Expected no active download after marking as completed, but found one")
+	}
+
+	second, err := lib.AddDownload(sampleDownload(841))
+	if err != nil {
+		t.Fatalf("AddDownload returned an error: %v", err)
+	}
+
+	if second.ID == first.ID {
+		t.Errorf("Expected a new download record with a different ID, but got the same ID %d", second.ID)
+	}
+}
+
+func TestUpdateDownloadStatusUnknownID(t *testing.T) {
+	lib := openTestLibrary(t)
+
+	err := lib.UpdateDownloadStatus(999, DownloadStatusCompleted)
+	if !errors.Is(err, ErrDownloadNotFound) {
+		t.Fatalf("expected ErrDownloadNotFOund, got %v", err)
+	}
+}

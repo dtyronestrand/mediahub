@@ -14,6 +14,7 @@ var (
 	ErrMovieNotFound      = errors.New("movie not found")
 	ErrAlreadyExists      = errors.New("movie already exists")
 	ErrAlreadyDownloading = errors.New("movie is already downloading")
+	ErrDownloadNotFound   = errors.New("download not found")
 )
 
 type Library struct {

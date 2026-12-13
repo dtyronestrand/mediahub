@@ -140,3 +140,21 @@ func (l *Library) ActiveDownloads() ([]Download, error) {
 
 	return downloads, nil
 }
+
+func (l *Library) UpdateDownloadStatus(id int, status DownloadStatus) error {
+	result, err := l.database.Exec(
+		`UPDATE downloads SET status = ? WHERE id = ?`,
+		status, id,
+	)
+	if err != nil {
+		return fmt.Errorf("updating download status: %w", err)
+	}
+	rowsChanged, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("checking rows affected when updating download status: %w", err)
+	}
+	if rowsChanged == 0 {
+		return fmt.Errorf("no download found with ID %d to update status", id)
+	}
+	return nil
+}
