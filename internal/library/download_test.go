@@ -83,3 +83,41 @@ func TestAddDownloadTwiceRejected(t *testing.T) {
 		t.Errorf("AddDownload for a different TMDB ID returned an error: %v", err)
 	}
 }
+
+func TestActiveDownloads(t *testing.T) {
+	library := openTestLibrary(t)
+
+	downloads, err := library.ActiveDownloads()
+	if err != nil {
+		t.Fatalf("ActiveDownloads returned an error: %v", err)
+	}
+
+	if len(downloads) != 0 {
+		t.Errorf("Expected 0 active downloads, got %d", len(downloads))
+	}
+
+	later := sampleDownload(604)
+	later.GrabbedAt = time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	if _, err := library.AddDownload(later); err != nil {
+		t.Fatalf("AddDownload returned an error: %v", err)
+	}
+
+	earlier := sampleDownload(841)
+	earlier.GrabbedAt = time.Date(2026, 12, 12, 20, 0, 0, 0, time.UTC)
+	if _, err := library.AddDownload(earlier); err != nil {
+		t.Fatalf("AddDownload returned an error: %v", err)
+	}
+
+	downloads, err = library.ActiveDownloads()
+	if err != nil {
+		t.Fatalf("ActiveDownloads returned an error: %v", err)
+	}
+
+	if len(downloads) != 2 {
+		t.Fatalf("Expected 2 active downloads, got %d", len(downloads))
+	}
+
+	if downloads[0].TMDBID != 841 || downloads[1].TMDBID != 604 {
+		t.Errorf("ActiveDownloads returned downloads in unexpected order: %+v", downloads)
+	}
+}

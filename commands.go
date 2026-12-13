@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/api"
@@ -28,12 +29,27 @@ type torrentAdder interface {
 	AddTorrent(downloadURL string, category string, tag string) error
 }
 
+type torrentLister interface {
+	Login() error
+	Torrents(category string) ([]qbittorrent.Torrent, error)
+}
+
 const downloadCategory = "mediahub"
 
 func movieTag(tmdbID int) string {
 	return fmt.Sprintf("tmdb-%d", tmdbID)
 }
 
+func findTorrentByTag(torrents []qbittorrent.Torrent, tag string) (qbittorrent.Torrent, bool) {
+	for _, torrent := range torrents {
+		for _, torrentTag := range strings.Split(torrent.Tags, ",") {
+			if strings.TrimSpace(torrentTag) == tag {
+				return torrent, true
+			}
+		}
+	}
+	return qbittorrent.Torrent{}, false
+}
 func cmdParse(out io.Writer, releaseName string) error {
 	release := parser.ParseRelease(releaseName)
 	fmt.Fprintf(out, "Parsed release: %s\n", releaseName)
@@ -98,6 +114,39 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 		return fmt.Errorf("adding download to library: %w", err)
 	}
 	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(best.Candidate))
+	return nil
+}
+
+func cmdDownloads(out io.Writer, lib *library.Library, lister torrentLister) error {
+	downloads, err := lib.ActiveDownloads()
+	if err != nil {
+		return fmt.Errorf("getting active downloads from library: %w", err)
+	}
+	if len(downloads) == 0 {
+		fmt.Fprintln(out, "No active downloads in library.")
+		return nil
+	}
+	if err := lister.Login(); err != nil {
+		return fmt.Errorf("logging into qBittorrent: %w", err)
+	}
+
+	torrents, err := lister.Torrents(downloadCategory)
+	if err != nil {
+		return fmt.Errorf("getting torrents from qBittorrent: %w", err)
+	}
+	for _, download := range downloads {
+		torrent, found := findTorrentByTag(torrents, movieTag(download.TMDBID))
+		if !found {
+			fmt.Fprintf(out, "Download not found in qBittorrent: %s\n", download.ReleaseTitle)
+			continue
+		}
+		fmt.Fprintf(out, "%s | %s | %.0f%% | %s\n",
+			download.ReleaseTitle,
+			download.Quality,
+			torrent.Progress*100,
+			torrent.State,
+		)
+	}
 	return nil
 }
 

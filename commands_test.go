@@ -564,3 +564,143 @@ func TestCmdReleases(t *testing.T) {
 		}
 	})
 }
+
+func TestFindTorrentsByTag(t *testing.T) {
+	torrents := []qbittorrent.Torrent{
+		{Hash: "a", Tags: "tmdb-841"},
+		{Hash: "b", Tags: "favourites, tmdb-603"},
+		{Hash: "c", Tags: ""},
+	}
+
+	tests := []struct {
+		name      string
+		tag       string
+		wantFound bool
+		wantHash  string
+	}{
+		{"only tag", "tmdb-841", true, "a"},
+		{"one of several tags, after a space", "tmdb-603", true, "b"},
+		{"no torrent has it", "tmdb-27205", false, ""},
+		{"part of another tag doesn't match", "tmdb-84", false, ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, found := findTorrentByTag(torrents, tc.tag)
+			if found != tc.wantFound {
+				t.Errorf("findTorrentByTag() found = %v, want %v", found, tc.wantFound)
+			}
+			if got.Hash != tc.wantHash {
+				t.Errorf("findTorrentByTag() hash = %q, want %q", got.Hash, tc.wantHash)
+			}
+		})
+	}
+}
+
+type stubTorrentLister struct {
+	torrents     []qbittorrent.Torrent
+	loginErr     error
+	torrentsErr  error
+	loginCalls   int
+	lastCategory string
+}
+
+func (s *stubTorrentLister) Login() error {
+	s.loginCalls++
+	return s.loginErr
+}
+
+func (s *stubTorrentLister) Torrents(category string) ([]qbittorrent.Torrent, error) {
+	s.lastCategory = category
+	if s.torrentsErr != nil {
+		return nil, s.torrentsErr
+	}
+	return s.torrents, nil
+}
+
+func TestCmdDownloads(t *testing.T) {
+	t.Run("no active downloads", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		lister := &stubTorrentLister{}
+		var out bytes.Buffer
+
+		if err := cmdDownloads(&out, lib, lister); err != nil {
+			t.Fatalf("cmdDownloads() error = %v", err)
+		}
+		if got := out.String(); got != "No active downloads in library.\n" {
+			t.Errorf("cmdDownloads() output = %q, want %q", got, "No active downloads in library.\n")
+		}
+		if lister.loginCalls != 0 {
+			t.Errorf("lister.Login calls = %d, want 0", lister.loginCalls)
+		}
+	})
+	t.Run("shows progress, and notes download qBittorrent does not have", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if _, err := lib.AddDownload(library.Download{
+			TMDBID:       841,
+			ReleaseTitle: "Dune (1984) 1080p BrRip x264 - YIFY",
+			GUID:         "guid-dune",
+			Quality:      "Bluray-1080p",
+			SizeBytes:    1_800_000_000,
+			GrabbedAt:    time.Date(2026, 12, 12, 20, 0, 0, 0, time.UTC),
+		}); err != nil {
+			t.Fatalf("AddDownload() error = %v", err)
+		}
+		if _, err := lib.AddDownload(library.Download{
+			TMDBID:       603,
+			ReleaseTitle: "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+			GUID:         "guid-matrix",
+			Quality:      "Bluray-1080p",
+			SizeBytes:    8_000_000_000,
+			GrabbedAt:    time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC),
+		}); err != nil {
+			t.Fatalf("AddDownload() error = %v", err)
+		}
+
+		lister := &stubTorrentLister{
+			torrents: []qbittorrent.Torrent{
+				{Hash: "aaa111", Name: "Dune.1984.1080p", Progress: 0.42, State: "downloading", Tags: "tmdb-841"},
+			},
+		}
+		var out bytes.Buffer
+		if err := cmdDownloads(&out, lib, lister); err != nil {
+			t.Fatalf("cmdDownloads() error = %v", err)
+		}
+
+		want := "Dune (1984) 1080p BrRip x264 - YIFY | Bluray-1080p | 42% | downloading\n" +
+			"The.Matrix.1999.1080p.BluRay.x264-SPARKS | Bluray-1080p | not found in qBittorrent\n"
+		if got := out.String(); got != want {
+			t.Errorf("cmdDownloads() output = %q, want %q", got, want)
+		}
+		if lister.loginCalls != 1 {
+			t.Errorf("lister.Login calls = %d, want 1", lister.loginCalls)
+		}
+		if lister.lastCategory != downloadCategory {
+			t.Errorf("lister.Torrents category = %q, want %q", lister.lastCategory, downloadCategory)
+		}
+	})
+
+	t.Run("listing fails", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if _, err := lib.AddDownload(library.Download{
+			TMDBID:       603,
+			ReleaseTitle: "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+			GUID:         "guid-matrix",
+			Quality:      "Bluray-1080p",
+			SizeBytes:    8_000_000_000,
+			GrabbedAt:    time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC),
+		}); err != nil {
+			t.Fatalf("AddDownload() error = %v", err)
+		}
+
+		lister := &stubTorrentLister{torrentsErr: qbittorrent.ErrNotLoggedIn}
+		var out bytes.Buffer
+		err := cmdDownloads(&out, lib, lister)
+		if !errors.Is(err, qbittorrent.ErrNotLoggedIn) {
+			t.Errorf("cmdDownloads() error = %v, want %v", err, qbittorrent.ErrNotLoggedIn)
+		}
+		if got := out.String(); got != "" {
+			t.Errorf("cmdDownloads() output = %q, want empty", got)
+		}
+	})
+}

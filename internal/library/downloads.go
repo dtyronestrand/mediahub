@@ -102,3 +102,41 @@ func (l *Library) ActiveDownload(tmdbID int) (Download, bool, error) {
 	}
 	return download, true, nil
 }
+
+func (l *Library) ActiveDownloads() ([]Download, error) {
+	rows, err := l.database.Query(
+		`SELECT id, tmdb_id, release_title, guid, quality, size_bytes, status, grabbed_at
+		FROM downloads
+		WHERE status = ?
+		ORDER BY grabbed_at`,
+		DownloadStatusDownloading,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("querying active downloads: %w", err)
+	}
+	defer rows.Close()
+
+	var downloads []Download
+	for rows.Next() {
+		var download Download
+		if err := rows.Scan(
+			&download.ID,
+			&download.TMDBID,
+			&download.ReleaseTitle,
+			&download.GUID,
+			&download.Quality,
+			&download.SizeBytes,
+			&download.Status,
+			&download.GrabbedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scanning active download: %w", err)
+		}
+		downloads = append(downloads, download)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating active downloads: %w", err)
+	}
+
+	return downloads, nil
+}
