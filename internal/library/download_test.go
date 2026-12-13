@@ -158,6 +158,6 @@ func TestUpdateDownloadStatusUnknownID(t *testing.T) {
 
 	err := lib.UpdateDownloadStatus(999, DownloadStatusCompleted)
 	if !errors.Is(err, ErrDownloadNotFound) {
-		t.Fatalf("expected ErrDownloadNotFOund, got %v", err)
+		t.Fatalf("expected ErrDownloadNotFound, got %v", err)
 	}
 }

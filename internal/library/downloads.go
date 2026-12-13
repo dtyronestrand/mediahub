@@ -154,7 +154,7 @@ func (l *Library) UpdateDownloadStatus(id int, status DownloadStatus) error {
 		return fmt.Errorf("checking rows affected when updating download status: %w", err)
 	}
 	if rowsChanged == 0 {
-		return fmt.Errorf("no download found with ID %d to update status", id)
+		return fmt.Errorf("updating status of download %d: %w", id, ErrDownloadNotFound)
 	}
 	return nil
 }
