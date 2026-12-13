@@ -2,6 +2,7 @@ package qbittorrent
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,17 @@ type Client struct {
 	username   string
 	password   string
 	httpClient *http.Client
+}
+
+type Torrent struct {
+	Hash      string  `json:"hash"`
+	Name      string  `json:"name"`
+	Progress  float64 `json:"progress"`
+	State     string  `json:"state"`
+	SizeBytes int64   `json:"size"`
+	Category  string  `json:"category"`
+	Tags      string  `json:"tags"`
+	SavePath  string  `json:"save_path"`
 }
 
 func NewClient(baseURL string, username string, password string) (*Client, error) {
@@ -162,4 +174,36 @@ func (c *Client) AddTorrent(downloadURL string, category string) error {
 	default:
 		return fmt.Errorf("qbittorrent add torrent: unexpected status: %d", response.StatusCode)
 	}
+}
+
+func (c *Client) Torrents(category string) ([]Torrent, error) {
+	var query url.Values = url.Values{}
+	query.Set("category", category)
+
+	var requestURL string = c.baseURL + "/api/v2/torrents/info?" + query.Encode()
+
+	request, err := http.NewRequest(http.MethodGet, requestURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("building torrents request: %w", err)
+	}
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("getting torrents from qbittorrent: %w", err)
+	}
+	defer response.Body.Close()
+
+	switch response.StatusCode {
+	case http.StatusOK:
+	case http.StatusForbidden:
+		return nil, ErrNotLoggedIn
+	default:
+		return nil, fmt.Errorf("qbittorrent torrents: unexpected status: %d", response.StatusCode)
+	}
+
+	var torrents []Torrent
+	if err := json.NewDecoder(response.Body).Decode(&torrents); err != nil {
+		return nil, fmt.Errorf("decoding torrents response: %w", err)
+	}
+	return torrents, nil
 }

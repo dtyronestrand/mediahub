@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -351,4 +352,136 @@ func TestAddTorrentErrorDoesNotLeakURL(t *testing.T) {
 	if strings.Contains(err.Error(), "secret123") {
 		t.Errorf("AddTorrent() error %q contains the API key", err.Error())
 	}
+}
+
+func TestTorrents(t *testing.T) {
+	var gotMethod string
+	var gotPath string
+	var gotCategory string
+
+	const sampleJSON = `[
+		{"hash": "aaa111", "name": "Dune (1984) 1080p BrRip x264 - YIFY", "progress": 0.42,
+		 "state": "downloading", "size": 1932735283, "category": "mediahub", "tags": "tmdb-841",
+		 "save_path": "/downloads/mediahub/", "dlspeed": 5242880, "eta": 1800, "num_seeds": 37},
+		{"hash": "bbb222", "name": "The.Matrix.1999.1080p.BluRay.x264-SPARKS", "progress": 1,
+		 "state": "uploading", "size": 8589934592, "category": "mediahub", "tags": "tmdb-603",
+		 "save_path": "/downloads/mediahub/", "dlspeed": 0, "eta": 8640000, "num_seeds": 12}
+	]`
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotCategory = r.URL.Query().Get("category")
+
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, sampleJSON)
+	}))
+	defer server.Close()
+
+	client, err := NewClient(server.URL, "admin", "the-test-password")
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	torrents, err := client.Torrents("mediahub")
+	if err != nil {
+		t.Fatalf("Torrents() error = %v", err)
+	}
+
+	if gotMethod != http.MethodGet {
+		t.Errorf("Torrents() sent method = %v, want %v", gotMethod, http.MethodGet)
+	}
+	if gotPath != "/api/v2/torrents/info" {
+		t.Errorf("Torrents() sent path = %v, want %v", gotPath, "/api/v2/torrents/info")
+	}
+	if gotCategory != "mediahub" {
+		t.Errorf("Torrents() sent category = %v, want %v", gotCategory, "mediahub")
+	}
+
+	want := []Torrent{
+		{
+			Hash:      "aaa111",
+			Name:      "Dune (1984) 1080p BrRip x264 - YIFY",
+			Progress:  0.42,
+			State:     "downloading",
+			SizeBytes: 1932735283,
+			Category:  "mediahub",
+			Tags:      "tmdb-841",
+			SavePath:  "/downloads/mediahub/",
+		},
+		{
+			Hash:      "bbb222",
+			Name:      "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+			Progress:  1,
+			State:     "uploading",
+			SizeBytes: 8589934592,
+			Category:  "mediahub",
+			Tags:      "tmdb-603",
+			SavePath:  "/downloads/mediahub/",
+		},
+	}
+
+	if !slices.Equal(torrents, want) {
+		t.Errorf("Torrents() =\n%+v\nwant\n%+v", torrents, want)
+	}
+}
+
+func fakeServer(t *testing.T, status int, body string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestTorrentsEmptyAndErrors(t *testing.T) {
+	t.Run("empty list", func(t *testing.T) {
+		server := fakeServer(t, http.StatusOK, `[]`)
+		client, err := NewClient(server.URL, "admin", "the-test-password")
+		if err != nil {
+			t.Fatalf("NewClient() error = %v", err)
+		}
+		torrents, err := client.Torrents("mediahub")
+		if err != nil {
+			t.Fatalf("Torrents() error = %v", err)
+		}
+		if len(torrents) != 0 {
+			t.Errorf("Torrents() returned %d torrents, want 0", len(torrents))
+		}
+	})
+
+	t.Run("not logged in", func(t *testing.T) {
+		server := fakeServer(t, http.StatusForbidden, "Forbidden")
+		client, err := NewClient(server.URL, "admin", "the-test-password")
+		if err != nil {
+			t.Fatalf("NewClient() error = %v", err)
+		}
+		torrents, err := client.Torrents("mediahub")
+		if !errors.Is(err, ErrNotLoggedIn) {
+			t.Errorf("Torrents() error = %v, want %v", err, ErrNotLoggedIn)
+		}
+		if torrents != nil {
+			t.Errorf("Torrents() = %v, want nil", torrents)
+		}
+	})
+
+	t.Run("bad JSON", func(t *testing.T) {
+		server := fakeServer(t, http.StatusOK, "this is not json")
+		client, err := NewClient(server.URL, "admin", "the-test-password")
+		if err != nil {
+			t.Fatalf("NewClient() error = %v", err)
+		}
+		torrents, err := client.Torrents("mediahub")
+		if err == nil {
+			t.Fatal("Torrents() error = nil, want a decoding error")
+		}
+		if errors.Is(err, ErrNotLoggedIn) {
+			t.Errorf("Torrents() error = %v, want a decoding error, not ErrNotLoggedIn", err)
+		}
+		if torrents != nil {
+			t.Errorf("Torrents() = %v, want nil", torrents)
+		}
+	})
 }
