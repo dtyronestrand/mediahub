@@ -56,7 +56,7 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 		return fmt.Errorf("checking active downloads: %w", err)
 	}
 	if found {
-		fmt.Fprintf(out, "movie %s (%d) is already downloading (download ID: %d)", movie.Title, movie.Year, active.ID)
+		fmt.Fprintf(out, "%s (%d) is already downloading: %s\n", movie.Title, movie.Year, active.ReleaseTitle)
 		return nil
 	}
 	results, err := searcher.Search(movie.SearchQuery())

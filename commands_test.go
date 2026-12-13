@@ -213,6 +213,71 @@ func TestCmdGrab(t *testing.T) {
 		if strings.Contains(out.String(), "apikey") {
 			t.Errorf("cmdGrab() output contains apikey: %q", out.String())
 		}
+
+		active, found, err := lib.ActiveDownload(603)
+		if err != nil {
+			t.Fatalf("ActiveDownload() error = %v", err)
+		}
+		if !found {
+			t.Fatalf("ActiveDownload() found = false, want the grab to be recorded")
+		}
+		if active.ReleaseTitle != "The.Matrix.1999.1080p.BluRay.x264-SPARKS" {
+			t.Errorf("active.ReleaseTitle = %q, want %q", active.ReleaseTitle, "The.Matrix.1999.1080p.BluRay.x264-SPARKS")
+		}
+		if active.Quality != "Bluray-1080p" {
+			t.Errorf("active.Quality = %q, want %q", active.Quality, "Bluray-1080p")
+		}
+		if active.SizeBytes != 8*gib {
+			t.Errorf("active.SizeBytes = %d, want %d", active.SizeBytes, 8*gib)
+		}
+		if active.Status != library.DownloadStatusDownloading {
+			t.Errorf("active.Status = %q, want %q", active.Status, library.DownloadStatusDownloading)
+		}
+	})
+
+	t.Run("already downloading", func(t *testing.T) {
+		lib := openMatrixLibrary(t)
+		if _, err := lib.AddDownload(library.Download{
+			TMDBID:       603,
+			ReleaseTitle: "The.Matrix.1999.1080p.WEB-DL.x264-FLUX",
+			GUID:         "guid-flux",
+			Quality:      "WEBDL-1080p",
+			SizeBytes:    6 * gib,
+		}); err != nil {
+			t.Fatalf("AddDownload() error = %v", err)
+		}
+
+		searcher := &stubReleaseSearcher{
+			results: []indexer.SearchResult{
+				{
+					Title:       "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+					SizeBytes:   8 * gib,
+					Seeders:     42,
+					DownloadURL: "https://indexer.example/download/sparks?apikey=secret123",
+				},
+			},
+		}
+		downloader := &stubTorrentAdder{}
+
+		var out bytes.Buffer
+		if err := cmdGrab(&out, lib, searcher, downloader, 603); err != nil {
+			t.Fatalf("cmdGrab() error = %v", err)
+		}
+
+		if searcher.calls != 0 {
+			t.Errorf("searcher.Search calls = %d, want 0", searcher.calls)
+		}
+		if downloader.loginCalls != 0 {
+			t.Errorf("downloader.Login calls = %d, want 0", downloader.loginCalls)
+		}
+		if downloader.addCalls != 0 {
+			t.Errorf("downloader.AddTorrent calls = %d, want 0", downloader.addCalls)
+		}
+
+		want := "The Matrix (1999) is already downloading: The.Matrix.1999.1080p.WEB-DL.x264-FLUX\n"
+		if got := out.String(); got != want {
+			t.Errorf("cmdGrab() output = %q, want %q", got, want)
+		}
 	})
 
 	t.Run("no acceptable release", func(t *testing.T) {
@@ -307,6 +372,14 @@ func TestCmdGrab(t *testing.T) {
 		}
 		if got := out.String(); got != "" {
 			t.Errorf("cmdGrab() output = %q, want empty", got)
+		}
+
+		_, found, err := lib.ActiveDownload(603)
+		if err != nil {
+			t.Fatalf("ActiveDownload() error = %v", err)
+		}
+		if found {
+			t.Errorf("ActiveDownload() found = true, want nothing recorded after a failed add")
 		}
 	})
 }
