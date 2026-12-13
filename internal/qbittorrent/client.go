@@ -123,7 +123,7 @@ func (c *Client) Version() (string, error) {
 	}
 }
 
-func (c *Client) AddTorrent(downloadURL string, category string) error {
+func (c *Client) AddTorrent(downloadURL string, category string, tag string) error {
 	var body bytes.Buffer
 	var writer *multipart.Writer = multipart.NewWriter(&body)
 	if err := writer.WriteField("urls", downloadURL); err != nil {
@@ -131,6 +131,9 @@ func (c *Client) AddTorrent(downloadURL string, category string) error {
 	}
 	if err := writer.WriteField("category", category); err != nil {
 		return fmt.Errorf("writing category field: %w", err)
+	}
+	if err := writer.WriteField("tags", tag); err != nil {
+		return fmt.Errorf("writing tags field: %w", err)
 	}
 	if err := writer.Close(); err != nil {
 		return fmt.Errorf("closing multipart writer: %w", err)

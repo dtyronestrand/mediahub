@@ -134,6 +134,7 @@ type stubTorrentAdder struct {
 	addCalls     int
 	lastURL      string
 	lastCategory string
+	lastTag      string
 }
 
 func (s *stubTorrentAdder) Login() error {
@@ -141,10 +142,11 @@ func (s *stubTorrentAdder) Login() error {
 	return s.loginErr
 }
 
-func (s *stubTorrentAdder) AddTorrent(downloadURL, category string) error {
+func (s *stubTorrentAdder) AddTorrent(downloadURL, category, tag string) error {
 	s.addCalls++
 	s.lastURL = downloadURL
 	s.lastCategory = category
+	s.lastTag = tag
 	return s.addErr
 }
 
@@ -206,7 +208,9 @@ func TestCmdGrab(t *testing.T) {
 		if downloader.lastCategory != downloadCategory {
 			t.Errorf("downloader.AddTorrent lastCategory = %q, want %q", downloader.lastCategory, downloadCategory)
 		}
-
+		if downloader.lastTag != movieTag(603) {
+			t.Errorf("downloader.AddTorrent lastTag = %q, want %q", downloader.lastTag, movieTag(603))
+		}
 		if got := out.String(); got != "sent to qBittorrent: The.Matrix.1999.1080p.BluRay.x264-SPARKS | Bluray-1080p | 8.0 GB | 42 seeders\n" {
 			t.Errorf("cmdGrab() output = %q, want %q", got, "sent to qBittorrent: The.Matrix.1999.1080p.BluRay.x264-SPARKS | Bluray-1080p | 8.0 GB | 42 seeders\n")
 		}

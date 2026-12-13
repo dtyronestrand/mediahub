@@ -285,6 +285,7 @@ func TestAddTorrent(t *testing.T) {
 			var gotContentType string
 			var gotURLs string
 			var gotCategory string
+			var gotTags string
 
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotMethod = r.Method
@@ -292,6 +293,7 @@ func TestAddTorrent(t *testing.T) {
 				gotContentType = r.Header.Get("Content-Type")
 				gotURLs = r.FormValue("urls")
 				gotCategory = r.FormValue("category")
+				gotTags = r.FormValue("tags")
 
 				w.WriteHeader(tc.serverStatus)
 				fmt.Fprint(w, tc.serverBody)
@@ -305,7 +307,7 @@ func TestAddTorrent(t *testing.T) {
 				t.Fatalf("NewClient() error = %v", err)
 			}
 
-			err = client.AddTorrent(testURL, "mediahub")
+			err = client.AddTorrent(testURL, "mediahub", "tmdb-841")
 			if !errors.Is(err, tc.wantErr) {
 				t.Errorf("AddTorrent() error = %v, want %v", err, tc.wantErr)
 			}
@@ -325,6 +327,9 @@ func TestAddTorrent(t *testing.T) {
 			if gotCategory != "mediahub" {
 				t.Errorf("AddTorrent() sent category = %v, want %v", gotCategory, "mediahub")
 			}
+			if gotTags != "tmdb-841" {
+				t.Errorf("AddTorrent() sent tags = %v, want %v", gotTags, "tmdb-841")
+			}
 		})
 	}
 }
@@ -342,7 +347,7 @@ func TestAddTorrentErrorDoesNotLeakURL(t *testing.T) {
 		t.Fatalf("NewClient() error = %v", err)
 	}
 
-	err = client.AddTorrent(testURL, "mediahub")
+	err = client.AddTorrent(testURL, "mediahub", "tmdb-841")
 	if err == nil {
 		t.Fatal("AddTorrent() error = nil, want non-nil error")
 	}

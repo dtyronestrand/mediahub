@@ -25,10 +25,14 @@ type releaseSearcher interface {
 
 type torrentAdder interface {
 	Login() error
-	AddTorrent(downloadURL string, category string) error
+	AddTorrent(downloadURL string, category string, tag string) error
 }
 
 const downloadCategory = "mediahub"
+
+func movieTag(tmdbID int) string {
+	return fmt.Sprintf("tmdb-%d", tmdbID)
+}
 
 func cmdParse(out io.Writer, releaseName string) error {
 	release := parser.ParseRelease(releaseName)
@@ -78,7 +82,7 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 		return fmt.Errorf("logging into qbittorrent: %w", err)
 	}
 
-	err = downloader.AddTorrent(best.Candidate.Result.DownloadURL, downloadCategory)
+	err = downloader.AddTorrent(best.Candidate.Result.DownloadURL, downloadCategory, movieTag(movie.TMDBID))
 	if err != nil {
 		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.Title, err)
 	}
