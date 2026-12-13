@@ -11,8 +11,9 @@ import (
 )
 
 var (
-	ErrMovieNotFound = errors.New("movie not found")
-	ErrAlreadyExists = errors.New("movie already exists")
+	ErrMovieNotFound      = errors.New("movie not found")
+	ErrAlreadyExists      = errors.New("movie already exists")
+	ErrAlreadyDownloading = errors.New("movie is already downloading")
 )
 
 type Library struct {
@@ -55,6 +56,15 @@ func Open(filePath string) (*Library, error) {
 		return nil, fmt.Errorf("creating movies table: %w", err)
 	}
 
+	if _, err = database.Exec(createDownloadsTable); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating downloads table: %w", err)
+	}
+
+	if _, err = database.Exec(createDownloadsActiveIndex); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating downloads active index: %w", err)
+	}
 	return &Library{database: database}, nil
 }
 func (l *Library) Get(tmdbID int) (Movie, error) {

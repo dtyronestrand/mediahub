@@ -51,6 +51,14 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 		}
 		return fmt.Errorf("getting movie from library: %w", err)
 	}
+	active, found, err := lib.ActiveDownload(movie.TMDBID)
+	if err != nil {
+		return fmt.Errorf("checking active downloads: %w", err)
+	}
+	if found {
+		fmt.Fprintf(out, "movie %s (%d) is already downloading (download ID: %d)", movie.Title, movie.Year, active.ID)
+		return nil
+	}
 	results, err := searcher.Search(movie.SearchQuery())
 	if err != nil {
 		return fmt.Errorf("searching for releases: %w", err)
@@ -75,6 +83,16 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.Title, err)
 	}
 
+	_, err = lib.AddDownload(library.Download{
+		TMDBID:       movie.TMDBID,
+		ReleaseTitle: best.Candidate.Result.Title,
+		GUID:         best.Candidate.Result.GUID,
+		Quality:      best.Candidate.Quality.String(),
+		SizeBytes:    best.Candidate.Result.SizeBytes,
+	})
+	if err != nil {
+		return fmt.Errorf("adding download to library: %w", err)
+	}
 	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(best.Candidate))
 	return nil
 }
