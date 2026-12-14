@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
+
+const downloadCheckInterval = 1 * time.Minute
 
 func checkDownloads(lib *library.Library, lister torrentLister) ([]library.Download, error) {
 	downloads, err := lib.ActiveDownloads()
@@ -62,9 +65,9 @@ func monitorDownloads(ctx context.Context, interval time.Duration, check func())
 func logDownloadCheck(lib *library.Library, lister torrentLister) {
 	completed, err := checkDownloads(lib, lister)
 	for _, download := range completed {
-		fmt.Printf("download finished: %s", download.ReleaseTitle)
+		log.Printf("download finished: %s", download.ReleaseTitle)
 	}
 	if err != nil {
-		fmt.Printf("checking downloads: %v", err)
+		log.Printf("checking downloads: %v", err)
 	}
 }

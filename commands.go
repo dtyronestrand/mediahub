@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -225,7 +226,7 @@ func formatCandidate(candidate decision.Candidate) string {
 	)
 }
 
-func cmdServe(lib *library.Library, address string) error {
+func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 	client, err := newTMDBClient()
 	if err != nil {
 		return err
@@ -239,8 +240,41 @@ func cmdServe(lib *library.Library, address string) error {
 		server = api.NewServer(lib, client, indexerClient)
 	}
 
+	downloader, err := newDownloadClient()
+	if err != nil {
+		log.Printf("download management disabled: %v", err)
+	} else {
+		go monitorDownloads(ctx, downloadCheckInterval, func() {
+			logDownloadCheck(lib, downloader)
+		})
+		log.Printf("checking downloads every %s", downloadCheckInterval)
+	}
+
+	httpServer := &http.Server{
+		Addr:    address,
+		Handler: server,
+	}
+
+	shutdownFinished := make(chan struct{})
+	go func() {
+		defer close(shutdownFinished)
+		<-ctx.Done()
+		log.Println("shutting down...")
+
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			log.Printf("shutting down server: %v", err)
+		}
+	}()
+
 	fmt.Printf("Listening on http://%s\n", address)
-	return http.ListenAndServe(address, server)
+	err = httpServer.ListenAndServe()
+	if !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	<-shutdownFinished
+	return nil
 }
 
 func cmdList(out io.Writer, lib *library.Library) error {

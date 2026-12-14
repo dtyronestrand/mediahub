@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
@@ -64,7 +66,9 @@ func run() error {
 	case removeMovie != 0:
 		return cmdRemove(os.Stdout, lib, removeMovie)
 	case serve:
-		return cmdServe(lib, addr)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		return cmdServe(ctx, lib, addr)
 	case searchMovie != "":
 		return cmdSearch(os.Stdout, searchMovie)
 	case identifyMovie != "":
