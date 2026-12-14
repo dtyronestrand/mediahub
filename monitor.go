@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
@@ -41,4 +43,28 @@ func checkDownloads(lib *library.Library, lister torrentLister) ([]library.Downl
 		completed = append(completed, download)
 	}
 	return completed, nil
+}
+
+func monitorDownloads(ctx context.Context, interval time.Duration, check func()) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			check()
+		}
+	}
+}
+
+func logDownloadCheck(lib *library.Library, lister torrentLister) {
+	completed, err := checkDownloads(lib, lister)
+	for _, download := range completed {
+		fmt.Printf("download finished: %s", download.ReleaseTitle)
+	}
+	if err != nil {
+		fmt.Printf("checking downloads: %v", err)
+	}
 }

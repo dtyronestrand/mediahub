@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -103,4 +104,37 @@ func TestCheckDownloads(t *testing.T) {
 			t.Errorf("Dune was changed even though listing failed")
 		}
 	})
+}
+
+func TestMonitorDownloadsTicksUntilCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	ticks := make(chan struct{})
+	finished := make(chan struct{})
+
+	go func() {
+		monitorDownloads(ctx, 5*time.Millisecond, func() {
+			select {
+			case ticks <- struct{}{}:
+			default:
+			}
+		})
+		close(finished)
+	}()
+
+	for tickNumber := 1; tickNumber <= 3; tickNumber++ {
+		select {
+		case <-ticks:
+		case <-time.After(time.Second):
+			t.Fatalf("tick %d never arrived", tickNumber)
+		}
+	}
+	cancel()
+
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatalf("monitorDownloads did not stop after cancellation")
+	}
 }
