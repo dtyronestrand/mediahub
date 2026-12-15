@@ -80,6 +80,23 @@ func TestImportDownload(t *testing.T) {
 		if info.Size() != 500 {
 			t.Errorf("imported file is %d bytes, want 500 (the movie, not the sample)", info.Size())
 		}
+
+		movieFile, found, err := lib.MovieFileFor(841)
+		if err != nil {
+			t.Fatalf("MovieFileFor() error = %v", err)
+		}
+		if !found {
+			t.Fatalf("no movie file recorded for 841")
+		}
+		if movieFile.Path != want {
+			t.Errorf("recorded Path = %q, want %q", movieFile.Path, want)
+		}
+		if movieFile.Quality != "Bluray-1080p" {
+			t.Errorf("recorded Quality = %q, want %q", movieFile.Quality, "Bluray-1080p")
+		}
+		if movieFile.SizeBytes != 500 {
+			t.Errorf("recorded SizeBytes = %d, want 500", movieFile.SizeBytes)
+		}
 	})
 
 	t.Run("movie not in library", func(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -99,6 +100,21 @@ func importDownload(lib *library.Library, download library.Download, contentPath
 	)
 	if err := importer.ImportFile(sourcePath, destinationPath); err != nil {
 		return "", err
+	}
+
+	info, err := os.Stat(destinationPath)
+	if err != nil {
+		return "", fmt.Errorf("checking imported file: %w", err)
+	}
+	err = lib.SaveMovieFile(library.MovieFile{
+		TMDBID:     movie.TMDBID,
+		Path:       destinationPath,
+		Quality:    download.Quality,
+		SizeBytes:  info.Size(),
+		ImportedAt: time.Now(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("saving movie file: %w", err)
 	}
 	return destinationPath, nil
 }
