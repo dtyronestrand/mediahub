@@ -94,19 +94,24 @@ func TestImportDownload(t *testing.T) {
 }
 
 func TestCheckDownloads(t *testing.T) {
-	t.Run("marks finished torrents completed and leaves unfinished ones", func(t *testing.T) {
+	t.Run("imports finished torrents, marks them completed, leaves unfinished ones", func(t *testing.T) {
 		lib := openTestLibrary(t)
+		addTestMovie(t, lib, 841, "Dune", 1984)
 		addTestDownload(t, lib, 841, "Dune (1984) 1080p BrRip x264 - YIFY")
 		addTestDownload(t, lib, 603, "The.Matrix.1999.1080p.BluRay.x264-SPARKS")
 
+		duneFile := filepath.Join(t.TempDir(), "Dune (1984) 1080p BrRip x264 - YIFY.mp4")
+		writeDownloadedFile(t, duneFile, 500)
+		moviesPath := t.TempDir()
+
 		lister := &stubTorrentLister{
 			torrents: []qbittorrent.Torrent{
-				{Name: "Dune", Progress: 1, State: "uploading", Tags: "tmdb-841"},
+				{Name: "Dune", Progress: 1, State: "uploading", Tags: "tmdb-841", ContentPath: duneFile},
 				{Name: "The Matrix", Progress: 0.5, State: "downloading", Tags: "tmdb-603"},
 			},
 		}
 
-		completed, err := checkDownloads(lib, lister)
+		completed, err := checkDownloads(lib, lister, moviesPath)
 		if err != nil {
 			t.Fatalf("checkDownloads() error = %v", err)
 		}
@@ -116,8 +121,10 @@ func TestCheckDownloads(t *testing.T) {
 		if completed[0].TMDBID != 841 {
 			t.Errorf("completed TMDBID = %d, want 841", completed[0].TMDBID)
 		}
-		if completed[0].Status != library.DownloadStatusCompleted {
-			t.Errorf("completed Status = %q, want %q", completed[0].Status, library.DownloadStatusCompleted)
+
+		importedFile := filepath.Join(moviesPath, "Dune (1984)", "Dune (1984) Bluray-1080p.mp4")
+		if _, err := os.Stat(importedFile); err != nil {
+			t.Errorf("expected imported file at %s: %v", importedFile, err)
 		}
 
 		_, duneStillActive, err := lib.ActiveDownload(841)
@@ -137,11 +144,40 @@ func TestCheckDownloads(t *testing.T) {
 		}
 	})
 
+	t.Run("failed import leaves the download active to retry", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		addTestMovie(t, lib, 841, "Dune", 1984)
+		addTestDownload(t, lib, 841, "Dune (1984) 1080p BrRip x264 - YIFY")
+
+		emptyDownloadFolder := t.TempDir()
+		lister := &stubTorrentLister{
+			torrents: []qbittorrent.Torrent{
+				{Name: "Dune", Progress: 1, State: "uploading", Tags: "tmdb-841", ContentPath: emptyDownloadFolder},
+			},
+		}
+
+		completed, err := checkDownloads(lib, lister, t.TempDir())
+		if err != nil {
+			t.Fatalf("checkDownloads() error = %v", err)
+		}
+		if len(completed) != 0 {
+			t.Errorf("completed %d downloads, want 0", len(completed))
+		}
+
+		_, stillActive, err := lib.ActiveDownload(841)
+		if err != nil {
+			t.Fatalf("ActiveDownload(841) error = %v", err)
+		}
+		if !stillActive {
+			t.Errorf("Dune was marked completed even though the import failed")
+		}
+	})
+
 	t.Run("no active downloads does not log in", func(t *testing.T) {
 		lib := openTestLibrary(t)
 		lister := &stubTorrentLister{}
 
-		completed, err := checkDownloads(lib, lister)
+		completed, err := checkDownloads(lib, lister, t.TempDir())
 		if err != nil {
 			t.Fatalf("checkDownloads() error = %v", err)
 		}
@@ -158,7 +194,7 @@ func TestCheckDownloads(t *testing.T) {
 		addTestDownload(t, lib, 841, "Dune (1984) 1080p BrRip x264 - YIFY")
 		lister := &stubTorrentLister{torrentsErr: qbittorrent.ErrNotLoggedIn}
 
-		_, err := checkDownloads(lib, lister)
+		_, err := checkDownloads(lib, lister, t.TempDir())
 		if !errors.Is(err, qbittorrent.ErrNotLoggedIn) {
 			t.Fatalf("checkDownloads() error = %v, want ErrNotLoggedIn", err)
 		}

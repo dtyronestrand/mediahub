@@ -14,7 +14,7 @@ import (
 
 const downloadCheckInterval = 1 * time.Minute
 
-func checkDownloads(lib *library.Library, lister torrentLister) ([]library.Download, error) {
+func checkDownloads(lib *library.Library, lister torrentLister, moviesPath string) ([]library.Download, error) {
 	downloads, err := lib.ActiveDownloads()
 	if err != nil {
 		return nil, fmt.Errorf("getting active downloads from library: %w", err)
@@ -40,8 +40,14 @@ func checkDownloads(lib *library.Library, lister torrentLister) ([]library.Downl
 		if torrent.Progress < 1 {
 			continue
 		}
+		importedPath, err := importDownload(lib, download, torrent.ContentPath, moviesPath)
+		if err != nil {
+			log.Printf("importing %q: %v", download.ReleaseTitle, err)
+			continue
+		}
+		log.Printf("imported %s to %s", download.ReleaseTitle, importedPath)
 
-		err := lib.UpdateDownloadStatus(download.ID, library.DownloadStatusCompleted)
+		err = lib.UpdateDownloadStatus(download.ID, library.DownloadStatusCompleted)
 		if err != nil {
 			return completed, fmt.Errorf("marking %q completed: %w", download.ReleaseTitle, err)
 		}
@@ -65,8 +71,8 @@ func monitorDownloads(ctx context.Context, interval time.Duration, check func())
 	}
 }
 
-func logDownloadCheck(lib *library.Library, lister torrentLister) {
-	completed, err := checkDownloads(lib, lister)
+func logDownloadCheck(lib *library.Library, lister torrentLister, moviesPath string) {
+	completed, err := checkDownloads(lib, lister, moviesPath)
 	for _, download := range completed {
 		log.Printf("download finished: %s", download.ReleaseTitle)
 	}

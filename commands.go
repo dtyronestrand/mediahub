@@ -239,15 +239,18 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 	} else {
 		server = api.NewServer(lib, client, indexerClient)
 	}
-
-	downloader, err := newDownloadClient()
-	if err != nil {
-		log.Printf("download management disabled: %v", err)
-	} else {
+	downloader, downloaderErr := newDownloadClient()
+	libraryFolder, libraryFolderErr := moviesPath()
+	switch {
+	case downloaderErr != nil:
+		log.Printf("download monitoring disabled: %v", downloaderErr)
+	case libraryFolderErr != nil:
+		log.Printf("download monitoring disabled: %v", libraryFolderErr)
+	default:
 		go monitorDownloads(ctx, downloadCheckInterval, func() {
-			logDownloadCheck(lib, downloader)
+			logDownloadCheck(lib, downloader, libraryFolder)
 		})
-		log.Printf("checking downloads every %s", downloadCheckInterval)
+		log.Printf("checking downloads every %s, importing to %s", downloadCheckInterval, libraryFolder)
 	}
 
 	httpServer := &http.Server{

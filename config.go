@@ -74,3 +74,14 @@ func newDownloadClient() (*qbittorrent.Client, error) {
 	}
 	return qbittorrent.NewClient(cfg.QBittorrentURL, cfg.QBittorrentUsername, cfg.QBittorrentPassword)
 }
+
+func moviesPath() (string, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return "", err
+	}
+	if cfg.MoviesPath == "" {
+		return "", errors.New("MOVIES_PATH environment variable must be set")
+	}
+	return cfg.MoviesPath, nil
+}
