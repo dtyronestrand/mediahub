@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"path/filepath"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/importer"
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/naming"
 )
 
 const downloadCheckInterval = 1 * time.Minute
@@ -70,4 +73,26 @@ func logDownloadCheck(lib *library.Library, lister torrentLister) {
 	if err != nil {
 		log.Printf("checking downloads: %v", err)
 	}
+}
+
+func importDownload(lib *library.Library, download library.Download, contentPath string, moviesPath string) (string, error) {
+	movie, err := lib.Get(download.TMDBID)
+	if err != nil {
+		return "", fmt.Errorf("looking up movie %d: %w", download.TMDBID, err)
+	}
+
+	sourcePath, err := importer.FindMovieFile(contentPath)
+	if err != nil {
+		return "", err
+	}
+
+	destinationPath := filepath.Join(
+		moviesPath,
+		naming.MovieFolder(movie.Title, movie.Year),
+		naming.MovieFile(movie.Title, movie.Year, download.Quality, filepath.Ext(sourcePath)),
+	)
+	if err := importer.ImportFile(sourcePath, destinationPath); err != nil {
+		return "", err
+	}
+	return destinationPath, nil
 }

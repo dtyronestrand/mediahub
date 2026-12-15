@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +27,70 @@ func addTestDownload(t *testing.T, lib *library.Library, tmdbID int, releaseTitl
 		t.Fatalf("AddDownload() error = %v", err)
 	}
 	return added
+}
+
+func writeDownloadedFile(t *testing.T, path string, sizeBytes int) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("creating folder for %s: %v", path, err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", sizeBytes)), 0o644); err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
+}
+
+func addTestMovie(t *testing.T, lib *library.Library, tmdbID int, title string, year int) {
+	t.Helper()
+	err := lib.Add(library.Movie{
+		TMDBID:    tmdbID,
+		Title:     title,
+		Year:      year,
+		AddedOn:   time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC),
+		Monitored: true,
+	})
+	if err != nil {
+		t.Fatalf("lib.Add() error = %v", err)
+	}
+}
+
+func TestImportDownload(t *testing.T) {
+	t.Run("imports the movie with a clean name", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		addTestMovie(t, lib, 841, "Dune", 1984)
+		download := addTestDownload(t, lib, 841, "Dune.1984.1080p.BluRay.x264")
+
+		releaseFolder := filepath.Join(t.TempDir(), "Dune.1984.1080p.BluRay.x264")
+		writeDownloadedFile(t, filepath.Join(releaseFolder, "dune.1984.1080p.bluray.x264.mkv"), 500)
+		writeDownloadedFile(t, filepath.Join(releaseFolder, "Sample", "sample.mkv"), 50)
+		moviesPath := t.TempDir()
+
+		got, err := importDownload(lib, download, releaseFolder, moviesPath)
+		if err != nil {
+			t.Fatalf("importDownload() error = %v", err)
+		}
+
+		want := filepath.Join(moviesPath, "Dune (1984)", "Dune (1984) Bluray-1080p.mkv")
+		if got != want {
+			t.Errorf("importDownload() = %q, want %q", got, want)
+		}
+		info, err := os.Stat(want)
+		if err != nil {
+			t.Fatalf("imported file is missing: %v", err)
+		}
+		if info.Size() != 500 {
+			t.Errorf("imported file is %d bytes, want 500 (the movie, not the sample)", info.Size())
+		}
+	})
+
+	t.Run("movie not in library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		download := addTestDownload(t, lib, 841, "Dune.1984.1080p.BluRay.x264")
+
+		_, err := importDownload(lib, download, t.TempDir(), t.TempDir())
+		if !errors.Is(err, library.ErrMovieNotFound) {
+			t.Fatalf("importDownload() error = %v, want ErrMovieNotFound", err)
+		}
+	})
 }
 
 func TestCheckDownloads(t *testing.T) {
