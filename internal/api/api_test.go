@@ -538,6 +538,64 @@ func (s *stubReleaseSearcher) Search(query string) ([]indexer.SearchResult, erro
 	return s.results, nil
 }
 
+func TestListMoviesIncludesFile(t *testing.T) {
+	lib := openTestLibrary(t)
+	addedOn := time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC)
+	if err := lib.Add(library.Movie{TMDBID: 603, Title: "The Matrix", Year: 1999, AddedOn: addedOn, Monitored: true}); err != nil {
+		t.Fatalf("lib.Add() error = %v", err)
+	}
+	if err := lib.Add(library.Movie{TMDBID: 841, Title: "Dune", Year: 1984, AddedOn: addedOn.Add(time.Hour), Monitored: true}); err != nil {
+		t.Fatalf("lib.Add() error = %v", err)
+	}
+	duneFile := library.MovieFile{
+		TMDBID:     841,
+		Path:       "/movies/Dune (1984)/Dune (1984) Bluray-1080p.mkv",
+		Quality:    "Bluray-1080p",
+		SizeBytes:  1_800_000_000,
+		ImportedAt: time.Date(2026, 12, 15, 16, 10, 0, 0, time.UTC),
+	}
+	if err := lib.SaveMovieFile(duneFile); err != nil {
+		t.Fatalf("SaveMovieFile() error = %v", err)
+	}
+
+	server := NewServer(lib, nil, nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/movies", nil)
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+
+	var got []movieResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d movies, want 2", len(got))
+	}
+
+	filesByID := map[int]*movieFileResponse{}
+	for _, movie := range got {
+		filesByID[movie.TMDBID] = movie.File
+	}
+
+	if filesByID[603] != nil {
+		t.Errorf("The Matrix file = %+v, want null (not on disk)", filesByID[603])
+	}
+
+	duneJSON := filesByID[841]
+	if duneJSON == nil {
+		t.Fatalf("Dune file is null, want the saved file")
+	}
+	if duneJSON.Path != duneFile.Path ||
+		duneJSON.Quality != duneFile.Quality ||
+		duneJSON.SizeBytes != duneFile.SizeBytes ||
+		!duneJSON.ImportedAt.Equal(duneFile.ImportedAt) {
+		t.Errorf("Dune file = %+v, want %+v", *duneJSON, duneFile)
+	}
+}
+
 func TestSearchReleases(t *testing.T) {
 	pub1 := time.Date(2025, 5, 1, 12, 0, 0, 0, time.UTC)
 	pub2 := time.Date(2025, 5, 2, 18, 30, 0, 0, time.UTC)

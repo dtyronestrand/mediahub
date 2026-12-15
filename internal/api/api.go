@@ -26,12 +26,21 @@ type releaseSearcher interface {
 }
 
 type movieResponse struct {
-	TMDBID    int       `json:"tmdbId"`
-	Title     string    `json:"title"`
-	Year      int       `json:"year"`
-	AddedOn   time.Time `json:"addedOn"`
-	Monitored bool      `json:"monitored"`
+	TMDBID    int                `json:"tmdbId"`
+	Title     string             `json:"title"`
+	Year      int                `json:"year"`
+	AddedOn   time.Time          `json:"addedOn"`
+	Monitored bool               `json:"monitored"`
+	File      *movieFileResponse `json:"file"`
 }
+
+type movieFileResponse struct {
+	Path       string    `json:"path"`
+	Quality    string    `json:"quality"`
+	SizeBytes  int64     `json:"sizeBytes"`
+	ImportedAt time.Time `json:"importedAt"`
+}
+
 type searchResultResponse struct {
 	TMDBID    int    `json:"tmdbId"`
 	Title     string `json:"title"`
@@ -123,7 +132,22 @@ func (s *Server) handleListMovies(w http.ResponseWriter, r *http.Request) {
 
 	response := make([]movieResponse, 0, len(movies))
 	for _, movie := range movies {
-		response = append(response, toMovieResponse(movie))
+		movieJSON := toMovieResponse(movie)
+		file, found, err := s.movieLibrary.MovieFileFor(movie.TMDBID)
+		if err != nil {
+			log.Printf("getting movie file for TMDB ID %d: %v", movie.TMDBID, err)
+			http.Error(w, "Failed to get movie file", http.StatusInternalServerError)
+			return
+		}
+		if found {
+			movieJSON.File = &movieFileResponse{
+				Path:       file.Path,
+				Quality:    file.Quality,
+				SizeBytes:  file.SizeBytes,
+				ImportedAt: file.ImportedAt,
+			}
+		}
+		response = append(response, movieJSON)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
