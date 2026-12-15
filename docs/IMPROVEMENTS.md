@@ -72,6 +72,12 @@ Delete an entry (or move it to "Done") when it's implemented.
 
 ## Downloads (`monitor.go`, `internal/library`)
 
+### Failed imports retry forever, once a minute
+- A permanent failure, such as the library file already existing (fs.ErrExist), logs  the same error every minute. After a few tries, the download should be marked failed.
+### No disk scan
+- If a library file is deleted, its movie_files row stays, and nothing re-imports it, because the download is already completed. A disk scan could os.Stat each movie_files path and remove rows whose file is gone
+### Upgrades
+- SaveMovieFile already replaces the row, but ImportFile refuses to overwrite an existing file. An upgrade needs to remove or replace the old file first, using the IsUpgrade logic from Phase 6.
 ### The download checker isn't waited for at shutdown
 - **Noticed:** Phase 7 Step 4.
 - `cmdServe` waits for the web server to finish shutting down
@@ -95,6 +101,8 @@ Delete an entry (or move it to "Done") when it's implemented.
 - **Workaround:** add the tag by hand in qBittorrent.
 - **Idea:** fall back to matching by name if no tag matches.
 
+### Mediahub doesn't notice when a library file is deleted or goes missing
+- A disk scan could check each movie_files path with os.Stat and remove rows whose    file is gone.
 ## Code structure
 
 ### `cmdReleases` and `cmdGrab` repeat the same steps
