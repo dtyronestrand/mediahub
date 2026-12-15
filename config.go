@@ -19,6 +19,7 @@ type Config struct {
 	QBittorrentURL      string `env:"QBITTORRENT_URL"`
 	QBittorrentUsername string `env:"QBITTORRENT_USERNAME"`
 	QBittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
+	MoviesPath          string `env:"MOVIES_PATH"`
 }
 
 func getConfig() (Config, error) {

@@ -40,7 +40,6 @@ func copyFile(sourcePath string, destinationPath string) error {
 func ImportFile(sourcePath string, destinationPath string) error {
 	if _, err := os.Stat(destinationPath); err == nil {
 		return fmt.Errorf("importing to %s: %w", destinationPath, fs.ErrExist)
-
 	}
 	if err := os.MkdirAll(filepath.Dir(destinationPath), 0o755); err != nil {
 		return fmt.Errorf("creating folder for %s: %w", destinationPath, err)

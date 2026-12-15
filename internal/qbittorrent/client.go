@@ -29,14 +29,15 @@ type Client struct {
 }
 
 type Torrent struct {
-	Hash      string  `json:"hash"`
-	Name      string  `json:"name"`
-	Progress  float64 `json:"progress"`
-	State     string  `json:"state"`
-	SizeBytes int64   `json:"size"`
-	Category  string  `json:"category"`
-	Tags      string  `json:"tags"`
-	SavePath  string  `json:"save_path"`
+	Hash        string  `json:"hash"`
+	Name        string  `json:"name"`
+	Progress    float64 `json:"progress"`
+	State       string  `json:"state"`
+	SizeBytes   int64   `json:"size"`
+	Category    string  `json:"category"`
+	Tags        string  `json:"tags"`
+	SavePath    string  `json:"save_path"`
+	ContentPath string  `json:"content_path"`
 }
 
 func NewClient(baseURL string, username string, password string) (*Client, error) {
