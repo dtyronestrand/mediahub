@@ -76,6 +76,10 @@ func Open(filePath string) (*Library, error) {
 		database.Close()
 		return nil, fmt.Errorf("creating shows table: %w", err)
 	}
+	if _, err = database.Exec(createEpisodesTable); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating episodes table: %w", err)
+	}
 	return &Library{database: database}, nil
 }
 func (l *Library) Get(tmdbID int) (Movie, error) {
