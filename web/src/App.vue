@@ -8,19 +8,22 @@ import MoviesTable from '@/components/MoviesTable.vue'
 const loading = ref(false)
 const movies = ref<Movie[]>([])
 const error = ref<string | null>(null)
-onMounted(async () => {
+
+async function loadMovies() {
   loading.value = true
+  error.value = null
   try {
-    const res = await fetchMovies()
-    movies.value = res
+    movies.value = await fetchMovies()
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
     loading.value = false
-
   }
+}
+
+  onMounted(loadMovies)
   
-})
+
 </script>
 
 <template>
@@ -29,7 +32,7 @@ onMounted(async () => {
 <p v-else-if="error">Couldn't load library: {{ error }}</p>
 <p v-else-if="movies.length === 0">No movies yet</p>  
 <MoviesTable v-else :movies="movies" />
-<MovieSearch />
+<MovieSearch @added="loadMovies" />
 </template>
 
 <style scoped></style>

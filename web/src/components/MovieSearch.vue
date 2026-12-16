@@ -34,16 +34,24 @@
         <span v-if="result.inLibrary" class="status-badge lc-caption status-in-library">
           In Library
         </span>
+        <button v-else type="button" @click="addResult(result)" :disabled="addingId !== null">{{ addingId === result.tmdbId ? 'Adding...' : 'Add' }}</button>
       </li>
     </ul>
+    <p v-if="addError">{{ addError }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { searchMovies, type SearchResult } from '@/api'
+import { addMovie, searchMovies, type SearchResult } from '@/api'
 import Loader from './Loader.vue'
 
+const emit = defineEmits<{
+  added: []
+}>()
+
+const addingId = ref<number | null>(null)
+  const addError = ref<string | null>(null)
 const query = ref('')
 const results = ref<SearchResult[]>([])
 const searching = ref(false)
@@ -51,7 +59,19 @@ const error = ref<string | null>(null)
 const searchedFor = ref<string | null>(null)
 
 const trimmedQuery = computed(() => query.value.trim())
-
+async function addResult(result:SearchResult) {
+  addingId.value = result.tmdbId
+  addError.value = null
+  try {
+    await addMovie(result.tmdbId)
+    result.inLibrary = true
+    emit('added')
+  } catch (err) {
+    addError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    addingId.value = null
+  }
+}
 async function runSearch() {
   if (searching.value || !trimmedQuery.value) {
     return
@@ -84,7 +104,7 @@ function onEscape() {
 
 <style scoped>
 .search-result {
-  color: white;
+  color: var(--ink);
 }
 
 .status-badge {
@@ -103,25 +123,25 @@ function onEscape() {
 .search {
   display: flex;
   align-items: stretch;
-  gap: var(--lcars-gap, 0.25rem);
+  gap: var(--space-1);
   width: 100%;
-  min-height: var(--lcars-height, 3rem);
-  font-family: var(--lcars-font, 'Antonio', 'Arial Narrow', 'Roboto Condensed', sans-serif);
+  min-height: var(--control-height);
+  font-family: var(--font-display);
   text-transform: uppercase;
   letter-spacing: 0.6rem;
-  padding: 1rem;
+  padding: var(--space-4);
 }
 
 .search-input {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  padding: 0 1rem;
+  padding: 0 var(--space-4);
   border: 0;
-  border-block: 0.375rem solid var(--lcars-field-bar, #9999ff);
-  border-radius: 0;
-  background: var(--lcars-field-bg, #000);
-  color: var(--lcars-field-text, #ff9900);
+  border-block: 0.375rem solid var(--nav-a);
+  border-radius: var(--radius-none);
+  background: var(--surface-100);
+  color: var(--ink);
   font: inherit;
   font-size: 1.25rem;
   letter-spacing: inherit;
@@ -132,7 +152,7 @@ function onEscape() {
 }
 
 .search-input::placeholder {
-  color: var(--lcars-placeholder, #9999ff);
+  color: var(--ink-muted);
   opacity: 1;
 }
 
@@ -144,11 +164,11 @@ function onEscape() {
 
 .search-input:focus {
   outline: none;
-  border-color: var(--lcars-button-hover, #ffcc99);
+  border-color: var(--nav-c);
 }
 
 .search-input:focus-visible {
-  outline: 2px solid var(--lcars-focus, #fff);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -165,11 +185,11 @@ function onEscape() {
   justify-content: flex-end;
   min-width: 8rem;
   margin: 0;
-  padding: 0 1.5rem 0.35rem 1rem;
+  padding: 0 var(--space-6) 0.35rem var(--space-4);
   border: 0;
-  border-radius: 0 calc(var(--lcars-height, 3rem) / 2) calc(var(--lcars-height, 3rem) / 2) 0;
-  background: var(--lcars-button-bg, #cc99cc);
-  color: var(--lcars-ink, #000);
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--frame);
+  color: var(--ink-on-color);
   font: inherit;
   font-size: 1.125rem;
   letter-spacing: inherit;
@@ -180,21 +200,21 @@ function onEscape() {
 }
 
 .search-button:hover:not(:disabled):not(.is-busy) {
-  background: var(--lcars-button-hover, #ffcc99);
+  background: var(--nav-c);
 }
 
 .search-button:active:not(:disabled):not(.is-busy) {
-  background: var(--lcars-button-active, #ff9966);
+  background: var(--nav-b);
 }
 
 .search-button:focus-visible {
-  outline: 2px solid var(--lcars-focus, #fff);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
 .search-button:disabled:not(.is-busy) {
   cursor: not-allowed;
-  opacity: 0.55;
+  background: var(--surface-300);
 }
 
 /* Busy: blinking "SCANNING" panel */
@@ -205,10 +225,10 @@ function onEscape() {
 
 @keyframes lcars-blink {
   from {
-    background: var(--lcars-button-bg, #cc99cc);
+    background: var(--frame);
   }
   to {
-    background: var(--lcars-button-active, #ff9966);
+    background: var(--signal-info);
   }
 }
 
@@ -216,7 +236,7 @@ function onEscape() {
 @media (max-width: 30rem) {
   .search-button {
     min-width: 0;
-    padding-right: 1.25rem;
+    padding-right: var(--space-4);
   }
 }
 
@@ -227,7 +247,7 @@ function onEscape() {
   }
   .search-button.is-busy {
     animation: none;
-    background: var(--lcars-button-active, #ff9966);
+    background: var(--signal-info);
   }
 }
 
