@@ -14,6 +14,10 @@ export interface Movie {
     file: MovieFile | null;
 }
 
+export interface AddMovieRequest {
+    tmdbId: number;
+}
+
 export interface SearchResult {
     tmdbId: number;
     title: string;
@@ -39,10 +43,11 @@ return (await response.json()) as Movie[]
 }
 
 export async function addMovie(tmdbId: number): Promise<AddMovieResult> {
+   const requestBody: AddMovieRequest = {tmdbId: tmdbId}
     const response = await fetch('/api/movies', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({tmbdId: tmdbId}),
+        body: JSON.stringify(requestBody),
     })
     if (response.status === 409) {
         return 'already-in-library'
