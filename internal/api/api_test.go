@@ -841,3 +841,64 @@ func TestSearchReleases(t *testing.T) {
 		})
 	}
 }
+func TestListDownloads(t *testing.T) {
+	lib := openTestLibrary(t)
+	if err := lib.Add(library.Movie{TMDBID: 841, Title: "Dune", Year: 1984, AddedOn: time.Now().UTC(), Monitored: true}); err != nil {
+		t.Fatalf("lib.Add() error = %v", err)
+	}
+	grabbedAt := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	added, err := lib.AddDownload(library.Download{
+		TMDBID:       841,
+		ReleaseTitle: "Dune 1984 1080p BluRay",
+		GUID:         "https://indexer.example/details/1?apikey=SECRET",
+		Quality:      "Bluray-1080p",
+		SizeBytes:    1_800_000_000,
+		GrabbedAt:    grabbedAt,
+	})
+	if err != nil {
+		t.Fatalf("AddDownload() error = %v", err)
+	}
+
+	server := NewServer(lib, nil, nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/downloads", nil)
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+	if strings.Contains(recorder.Body.String(), "SECRET") {
+		t.Errorf("response leaks the GUID: %s", recorder.Body.String())
+	}
+
+	var got []downloadResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d downloads, want 1", len(got))
+	}
+	download := got[0]
+	if download.ID != added.ID ||
+		download.TMDBID != 841 ||
+		download.ReleaseTitle != "Dune 1984 1080p BluRay" ||
+		download.Quality != "Bluray-1080p" ||
+		download.SizeBytes != 1_800_000_000 ||
+		!download.GrabbedAt.Equal(grabbedAt) {
+		t.Errorf("download = %+v", download)
+	}
+}
+func TestListDownloadsEmpty(t *testing.T) {
+	lib := openTestLibrary(t)
+	server := NewServer(lib, nil, nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/downloads", nil)
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+	if body := strings.TrimSpace(recorder.Body.String()); body != "[]" {
+		t.Errorf("body = %q, want []", body)
+	}
+}
