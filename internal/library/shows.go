@@ -1,6 +1,13 @@
 package library
 
-import "time"
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
 
 const createShowsTable = `
 CREATE TABLE IF NOT EXISTS shows (
@@ -38,4 +45,42 @@ type Show struct {
 	Year      int
 	AddedOn   time.Time
 	Monitored bool
+}
+
+func (l *Library) AddShow(show Show, episodes []Episode) error {
+	if show.AddedOn.IsZero() {
+		show.AddedOn = time.Now()
+	}
+
+	transaction, err := l.database.Begin()
+	if err != nil {
+		return fmt.Errorf("starting transaction: %w", err)
+	}
+	defer transaction.Rollback()
+
+	_, err = transaction.Exec(
+		"INSERT INTO shows (tmdb_id, title, year, added_at, monitored) VALUES (?, ?, ?, ?, ?)",
+		show.TMDBID, show.Title, show.Year, show.AddedOn, show.Monitored,
+	)
+	if err != nil {
+		var sqliteErr *sqlite.Error
+		if errors.As(err, &sqliteErr) && (sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY || sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE) {
+			return fmt.Errorf("adding show with TMDB ID %d: %w", show.TMDBID, ErrShowAlreadyExists)
+		}
+		return fmt.Errorf("adding show: %w", err)
+	}
+
+	for _, episode := range episodes {
+		_, err = transaction.Exec(
+			"INSERT INTO episodes (show_tmdb_id, season_number, episode_number, title, air_date, monitored) VALUES (?, ?, ?, ?, NULLIF(?, ''), ?)",
+			show.TMDBID, episode.SeasonNumber, episode.EpisodeNumber, episode.Title, episode.AirDate, episode.Monitored,
+		)
+		if err != nil {
+			return fmt.Errorf("adding S%02dE%02d of show %d: %w", episode.SeasonNumber, episode.EpisodeNumber, show.TMDBID, err)
+		}
+	}
+	if err = transaction.Commit(); err != nil {
+		return fmt.Errorf("committing show %d: %w", show.TMDBID, err)
+	}
+	return nil
 }
