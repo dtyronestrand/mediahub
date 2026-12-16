@@ -46,7 +46,7 @@ const columnHelper = createColumnHelper<typeof features, Movie>()
 const columns = columnHelper.columns([
     columnHelper.accessor('title', {
         header: 'Title',
-        cell: (info) => info.getValue(),
+        cell: (info) => `${info.getValue()} ($(info.row.original.year))`,
     }),
     columnHelper.accessor((row) => (row.file === null ? 'Missing' : 'On Disk'), {
         id: 'status',

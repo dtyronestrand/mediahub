@@ -13,7 +13,7 @@ onMounted(async () => {
     const res = await fetchMovies()
     movies.value = res
   } catch (err) {
-    error.value = err
+    error.value = err instanceof Error ? err.message : String(err)
   } finally {
     loading.value = false
 
@@ -23,18 +23,10 @@ onMounted(async () => {
 </script>
 
 <template>
-<template v-if="loading">
-  <Loader />
-</template>
-<template v-if="movies">
-<MoviesTable :movies="movies" />
-</template>
-<template v-if="error">
-  <p>Error: {{ error }}</p>
-</template>
-<template v-if="!movies">
-  <p>No movies yet</p>
-</template>
+<Loader v-if="loading" />
+<p v-else-if="error">Couldn't load library: {{ error }}</p>
+<p v-else-if="movies.length === 0">No movies yet</p>  
+<MoviesTable v-else :movies="movies" />
 </template>
 
 <style scoped></style>
