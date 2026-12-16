@@ -25,6 +25,14 @@ export interface SearchResult {
   inLibrary: boolean;
 }
 
+export interface Download {
+  id: number;
+  tmdbId: number;
+  releaseTitle: string;
+  quality: string;
+  sizeBytes: number;
+  grabbedAt: string;
+}
 export type AddMovieResult = "added" | "already-in-library";
 
 export async function searchMovies(query: string): Promise<SearchResult[]> {
@@ -44,6 +52,14 @@ export async function fetchMovies(): Promise<Movie[]> {
     );
   }
   return (await response.json()) as Movie[];
+}
+
+export async function fetchDownloads(): Promise<Download[]> {
+  const response = await fetch("/api/downloads")
+  if(!response.ok) {
+    throw new Error(`Loading downloads failed: ${response.status} ${response.statusText}`)
+  }
+  return (await response.json()) as Download[]
 }
 
 export async function addMovie(tmdbId: number): Promise<AddMovieResult> {
