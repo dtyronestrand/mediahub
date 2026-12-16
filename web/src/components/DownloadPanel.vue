@@ -1,13 +1,15 @@
 <template>
   <h1>Downloads</h1>
   <Loader v-if="!loadedOnce" />
-  <p v-if="error">Couldn't refresh downloads: {{ error }}</p>
-  <p v-if="downloads.length === 0">Nothing downloading.</p>
-  <div v-else class="downloads-table-wrapper">
-    <table class="downloads-table">
-      <thead>
-        <tr
-          v-for="headerGroup in table.getHeaderGroups()"
+  <template v-else>
+
+      <p v-if="error">Couldn't refresh downloads: {{ error }}</p>
+      <p v-if="downloads.length === 0 && !error">Nothing downloading.</p>
+      <div v-else-if="downloads.length > 0" class="downloads-table-wrapper">
+          <table class="downloads-table">
+              <thead>
+                  <tr
+                  v-for="headerGroup in table.getHeaderGroups()"
           :key="headerGroup.id"
         >
           <th
@@ -28,7 +30,8 @@
         </tr>
       </tbody>
     </table>
-  </div>
+</div>
+</template>
 </template>
 
 <script setup lang="ts">
