@@ -112,6 +112,38 @@ Delete an entry (or move it to "Done") when it's implemented.
 - **Idea:** one helper (e.g. `evaluateReleases(lib, searcher, tmdbID)`)
   that returns the movie and its decisions; both commands call it.
 
+## Web UI (`web/`, `internal/api`)
+
+### Frontend files are served from disk, relative to the working directory
+- **Noticed:** Phase 9.6.
+- `webFolder = "web/dist"` only works when mediahub runs from the project
+  root, after `npm run build`.
+- **Idea (Phase 12):** `//go:embed` the built files into the binary so the
+  Windows build is a single .exe.
+
+### `/assets/` shows a directory listing
+- `http.FileServer` lists folders that have no index.html. Harmless (the
+  files are public anyway), but a small wrapper could return 404 for paths
+  ending in `/` other than `/`.
+
+### One query per movie in `GET /api/movies`
+- `handleListMovies` calls `MovieFileFor` once per movie (the "N+1" pattern).
+- **Idea:** a single `SELECT ... FROM movies LEFT JOIN movie_files USING (tmdb_id)`.
+  Fine at hundreds of movies; worth doing before thousands.
+
+### No download progress percentage
+- The Downloads panel shows what's downloading, not how far along it is.
+- **Idea:** give `api.Server` the qBittorrent client and add each torrent's
+  `Progress` to `downloadResponse` (matched by tag, as `checkDownloads` does).
+
+### Polling instead of push
+- The Downloads panel asks every 5 seconds. Fine for one user on a LAN.
+- **Idea:** Server-Sent Events (`text/event-stream`) so Go pushes changes.
+
+### No way to remove a movie or grab a release from the UI
+- `DELETE /api/movies/{tmdbId}` and `GET /api/movies/{tmdbId}/releases`
+  exist in Go, but no buttons call them yet.
+  
 ## Code polish (small, optional)
 
 - `TestRank`: replace `len(got) != len(want) || got[0] != want[0] || got[1] != want[1]`
