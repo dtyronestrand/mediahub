@@ -1,0 +1,192 @@
+/* LCARS Media Console — generated from tokens.json */
+:root,
+[data-theme="standard"] {
+  --bronze: #b88b5c; /* Warm metallic accent. Holds black text (6.9:1). */
+  --cardinal: #da2537; /* True red. Header accent segment; red-alert frame segments. Decoration and large text only: black text on it is 4.3:1. */
+  --cool: #69f; /* Periwinkle blue. Nav rail items, secondary buttons, input caps, table row nubs (via nav-a). Holds black text (7.6:1). */
+  --copper: #c16c3d; /* Burnt orange. Header bar segment next to the frame; red-alert highlight. Holds black text (5.5:1). */
+  --evening: #26f; /* Deep blue. Decoration only: black text on it is 4.4:1. */
+  --galaxy-gray: #52526a; /* Slate. Empty meter segments and disabled buttons (via surface-300). Never a text ground. */
+  --ghost: #8bf; /* Light blue. Record IDs, counts, neutral meters, info (via accent). Text on ground at 10.6:1. */
+  --honey: #fc9; /* The classic console tan. Table header cells, rules, tertiary buttons (via nav-c); warning signal. Holds black text (14:1). */
+  --lawn: #9a2; /* Olive green. Spare accent. Holds black text (8.1:1). */
+  --leather: #8e5a3c; /* Dark brown. Decoration only: black text on it is 3.7:1. */
+  --martian: #9c3; /* Yellow-green. The online / healthy signal. Holds black text (11:1). */
+  --midnight: #0048f0; /* Saturated deep blue. Decoration only: black text on it is 3.2:1. */
+  --moonbeam: #ebf0ff; /* Blue-white. All primary text on the ground (via ink) and the focus ring. */
+  --pumpkin: #e63d00; /* Hot red-orange. The danger signal; the red-alert frame. Holds black text (5.0:1). */
+  --red-brown: #a52a2a; /* Dark red. Red-alert accent segments. Decoration only: black text on it is 3.0:1. */
+  --red-copper: #c66; /* Dusty rose. Red-alert nav items. Holds black text (5.7:1). */
+  --sand: #d29270; /* Muted peach. Nav rail items and default readouts (via nav-b). Holds black text (8.1:1). */
+  --tangerine: #f83; /* The frame colour: elbow, header bar, page titles, current nav item, primary buttons (via frame). Holds black text (8.8:1). */
+  --washed-pumpkin: #f74; /* Bright coral. Red-alert nav items and readouts. Holds black text (8.0:1). */
+  --wheat: #d1a16c; /* Soft gold. Rail fill, selected table rows, quiet buttons (via highlight). Holds black text (9.0:1). */
+  --ground: #000000; /* The console ground behind everything. Always pure black: the black gaps between blocks are part of the layout. */
+  --surface-100: #111118; /* Wells that hold content: table cells, text inputs, the body of an alert. */
+  --surface-200: #1e1e2a; /* Hovered table rows and other one-step-raised wells. */
+  --surface-300: var(
+    --galaxy-gray
+  ); /* Empty meter segments and disabled buttons. Never a text ground. */
+  --ink: var(
+    --moonbeam
+  ); /* Primary text on ground and on surface-100/200: table data, body copy, alert messages. */
+  --ink-muted: #aaa4ba; /* Secondary text on ground and surface-100/200: readout labels, hints, units, placeholders. */
+  --ink-on-color: #000000; /* Text on every coloured block, button and header cell. Black, right-aligned, bottom-anchored. */
+  --frame: var(
+    --tangerine
+  ); /* Role: the frame. Elbow, header bar, page titles, current nav item, primary buttons, sorted table column. */
+  --nav-a: var(
+    --cool
+  ); /* Role: first nav rail colour, secondary buttons, input caps, table row nubs. */
+  --nav-b: var(
+    --sand
+  ); /* Role: second nav rail colour and default readout values. */
+  --nav-c: var(
+    --honey
+  ); /* Role: third nav rail colour, table header cells, section rules, tertiary buttons. The light relief block. */
+  --highlight: var(
+    --wheat
+  ); /* Role: nav rail fill block, selected table rows, quiet buttons. */
+  --accent: var(
+    --ghost
+  ); /* Role: record IDs and counts on ground, the default meter fill, informational alerts. */
+  --seg-a: var(
+    --copper
+  ); /* Role: first decorative segment in the header bar. No text. */
+  --seg-b: var(
+    --cardinal
+  ); /* Role: second decorative segment in the header bar. No text. */
+  --signal-ok: var(
+    --martian
+  ); /* Online / healthy status pip and meter fill. Always paired with a label. */
+  --signal-warn: var(
+    --honey
+  ); /* Transcoding / degraded status, meters over 75%, warning alerts. */
+  --signal-danger: var(
+    --pumpkin
+  ); /* Offline / failed status, meters over 90%, danger alerts and destructive buttons. Text in it only on ground or at 24px+ on surface-100. */
+  --signal-info: var(
+    --ghost
+  ); /* Scanning / in-progress status and info alerts. Ghost in both themes so it stays distinct from warn. */
+  --focus: var(
+    --moonbeam
+  ); /* Keyboard focus ring outside controls on ground (3px, 3px offset). On blocks use an inset ground-coloured ring instead. */
+}
+[data-theme="red-alert"] {
+  --ground: #000000;
+  --surface-100: #170808;
+  --surface-200: #271010;
+  --surface-300: #3c1818;
+  --ink: var(--moonbeam);
+  --ink-muted: #c9a9a9;
+  --ink-on-color: #000000;
+  --frame: var(--pumpkin);
+  --nav-a: var(--red-copper);
+  --nav-b: var(--washed-pumpkin);
+  --nav-c: var(--sand);
+  --highlight: var(--copper);
+  --accent: var(--honey);
+  --seg-a: var(--cardinal);
+  --seg-b: var(--red-brown);
+  --signal-ok: var(--martian);
+  --signal-warn: var(--honey);
+  --signal-danger: var(--pumpkin);
+  --signal-info: var(--ghost);
+  --focus: var(--moonbeam);
+}
+:root {
+  --space-1: 4px; /* THE gap: the black seam between any two blocks, table rows and table columns. */
+  --space-2: 8px; /* Label-to-value gaps, text inset from a block's bottom edge. */
+  --space-3: 12px; /* Horizontal padding in table cells and nav items. */
+  --space-4: 16px; /* Button padding, gaps between readouts. */
+  --space-6: 24px; /* Pill end-cap padding, frame body inset from the rail. */
+  --space-8: 32px; /* Alert end caps, gaps between page sections. */
+  --space-12: 48px; /* Large separations: between a page title block and dense data. */
+  --radius-none: 0; /* Default. Blocks, nav items and table cells are square. */
+  --radius-elbow-inner: 28px; /* The concave inner curve of the frame elbow. */
+  --radius-elbow-outer: 56px; /* The outer curve of the frame elbow. */
+  --radius-pill: 999px; /* End caps: pill buttons, the first and last header cell, input caps, alert caps. */
+  --lfw: 240px; /* Left frame width: the elbow and nav rail column. */
+  --elbow-height: 96px; /* Height of the elbow block at the top of the frame. */
+  --bar-thick: 32px; /* The frame header bar and the elbow's top arm. */
+  --bar-thin: 12px; /* Section rules, table title rules, meter tracks. */
+  --control-height: 44px; /* Buttons and text inputs. Meets the 44px touch target. */
+  --row-height: 40px; /* Data table body rows. */
+  --font-display: Antonio, "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-mono:
+    "Share Tech Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --text-lc-display: 700 64px/0.95 var(--font-display); /* Wordmark and empty-state headlines. Uppercase. */
+  --text-lc-title: 700 40px/0.9 var(--font-display); /* Page title in the frame header, set in lcars-orange. Uppercase. */
+  --text-lc-heading: 600 26px/1 var(--font-display); /* Section and table titles. Uppercase. */
+  --text-lc-body: 400 18px/1.4 var(--font-display); /* Messages, descriptions, alert text. Sentence case. */
+  --text-lc-data: 400 17px/1.25 var(--font-display); /* Table cells. Tabular numerals. */
+  --text-lc-label: 600 15px/1 var(--font-display); /* Buttons, nav rail items, the elbow label. Uppercase. */
+  --text-lc-caption: 600 13px/1.2 var(--font-display); /* Readout and meter labels, table header cells, field labels. Uppercase. The smallest text size allowed. */
+  --text-lc-code: 400 14px/1.4 var(--font-mono); /* File paths, hashes, codec strings and record IDs. */
+}
+.lc-display {
+  font-family: var(--font-display);
+  font-size: 64px;
+  line-height: 0.95;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.lc-title {
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 0.9;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.lc-heading {
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.lc-body {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.lc-data {
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1.25;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.lc-label {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.lc-caption {
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.lc-code {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+html {
+  box-sizing: border-box;
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 400;
+  letter-spacing: 0;
+  background-color: var(--ground);
+}

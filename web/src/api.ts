@@ -6,7 +6,7 @@ export interface MovieFile {
 }
 
 export interface Movie {
-    tmdbID: number;
+    tmdbId: number;
     title: string;
     year: number;
     addedOn: string;
