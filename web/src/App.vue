@@ -6,7 +6,7 @@ import Loader from '@/components/Loader.vue'
 import MoviesTable from '@/components/MoviesTable.vue'
 const loading = ref(false)
 const movies = ref<Movie[]>([])
-const error = ref<unknown>(null)
+const error = ref<string | null>(null)
 onMounted(async () => {
   loading.value = true
   try {

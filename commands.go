@@ -226,6 +226,8 @@ func formatCandidate(candidate decision.Candidate) string {
 	)
 }
 
+const webFolder = "web/dist"
+
 func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 	client, err := newTMDBClient()
 	if err != nil {
@@ -253,9 +255,12 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		log.Printf("checking downloads every %s, importing to %s", downloadCheckInterval, libraryFolder)
 	}
 
+	routes := http.NewServeMux()
+	routes.Handle("/api/", server)
+	routes.Handle("/", http.FileServer(http.Dir(webFolder)))
 	httpServer := &http.Server{
 		Addr:    address,
-		Handler: server,
+		Handler: routes,
 	}
 
 	shutdownFinished := make(chan struct{})
