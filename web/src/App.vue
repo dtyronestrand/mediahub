@@ -5,6 +5,7 @@ import type { Movie } from "@/api";
 import Loader from "@/components/Loader.vue";
 import MovieSearch from "@/components/MovieSearch.vue";
 import MoviesTable from "@/components/MoviesTable.vue";
+import DownloadPanel from "@/components/DownloadPanel.vue";
 const loading = ref(false);
 const movies = ref<Movie[]>([]);
 const error = ref<string | null>(null);
@@ -30,6 +31,7 @@ onMounted(loadMovies);
   <p v-else-if="movies.length === 0">No movies yet</p>
   <MoviesTable v-else :movies="movies" />
   <MovieSearch @added="loadMovies" />
+  <DownloadPanel />
 </template>
 
 <style scoped></style>

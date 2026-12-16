@@ -190,4 +190,5 @@ html {
   font-weight: 400;
   letter-spacing: 0;
   background-color: var(--ground);
+  color: var(--ink);
 }
