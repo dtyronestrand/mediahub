@@ -26,12 +26,12 @@ onMounted(loadMovies);
 </script>
 
 <template>
-  <Loader v-if="loading" />
+  <Loader v-if="loading && movies.length === 0" />
   <p v-else-if="error">Couldn't load library: {{ error }}</p>
   <p v-else-if="movies.length === 0">No movies yet</p>
   <MoviesTable v-else :movies="movies" />
   <MovieSearch @added="loadMovies" />
-  <DownloadPanel />
+  <DownloadPanel @finished="loadMovies" />
 </template>
 
 <style scoped></style>

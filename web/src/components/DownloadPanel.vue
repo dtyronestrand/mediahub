@@ -46,6 +46,10 @@ import { fetchDownloads, type Download } from "@/api";
 import { formatSize } from "@/format";
 import Loader from "./Loader.vue";
 
+const emit = defineEmits<{
+    finished: []
+}>();
+
 const downloads = ref<Download[]>([]);
 const error = ref<string | null>(null);
 const loadedOnce = ref(false);
@@ -87,8 +91,15 @@ async function loadDownloads() {
   }
   requestInFlight = true;
   try {
-    downloads.value = await fetchDownloads();
+    const latest: Download[] = await fetchDownloads();
+    const latestIds: Set<number> = new Set(latest.map((download) => download.id));
+        const someFinished: boolean = downloads.value.some( (download) => !latestIds.has(download.id),);
+
+    downloads.value = latest;
     error.value = null;
+    if (someFinished) {
+        emit("finished");
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
   } finally {
