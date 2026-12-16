@@ -1,6 +1,7 @@
 package library
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -83,4 +84,55 @@ func (l *Library) AddShow(show Show, episodes []Episode) error {
 		return fmt.Errorf("committing show %d: %w", show.TMDBID, err)
 	}
 	return nil
+}
+
+func (l *Library) ListShows() ([]Show, error) {
+	var rows *sql.Rows
+	var err error
+
+	rows, err = l.database.Query("SELECT tmdb_id, title, year, added_at, monitored FROM shows ORDER BY title")
+	if err != nil {
+		return nil, fmt.Errorf("querying shows: %w", err)
+	}
+	defer rows.Close()
+
+	var shows []Show
+	for rows.Next() {
+		var show Show
+		if err := rows.Scan(&show.TMDBID, &show.Title, &show.Year, &show.AddedOn, &show.Monitored); err != nil {
+			return nil, fmt.Errorf("scanning show: %w", err)
+		}
+		shows = append(shows, show)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating shows: %w", err)
+	}
+	return shows, nil
+}
+
+func (l *Library) EpisodesFor(showTMDBID int) ([]Episode, error) {
+	rows, err := l.database.Query(
+		`SELECT show_tmdb_id, season_number, episode_number, title, COALESCE(air_date, ''), monitored
+		FROM episodes
+		WHERE show_tmdb_id = ?
+		ORDER BY season_number, episode_number`,
+		showTMDBID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("querying episodes of show %d: %w", showTMDBID, err)
+	}
+	defer rows.Close()
+
+	var episodes []Episode
+	for rows.Next() {
+		var episode Episode
+		if err := rows.Scan(&episode.ShowTMDBID, &episode.SeasonNumber, &episode.EpisodeNumber, &episode.Title, &episode.AirDate, &episode.Monitored); err != nil {
+			return nil, fmt.Errorf("scanning episode row: %w", err)
+		}
+		episodes = append(episodes, episode)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing episodes of show %d: %w", showTMDBID, err)
+	}
+	return episodes, nil
 }
