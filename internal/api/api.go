@@ -33,7 +33,14 @@ type movieResponse struct {
 	Monitored bool               `json:"monitored"`
 	File      *movieFileResponse `json:"file"`
 }
-
+type downloadResponse struct {
+	ID           int       `json:"id"`
+	TMDBID       int       `json:"tmdbId"`
+	ReleaseTitle string    `json:"releaseTitle"`
+	Quality      string    `json:"quality"`
+	SizeBytes    int64     `json:"sizeBytes"`
+	GrabbedAt    time.Time `json:"grabbedAt"`
+}
 type movieFileResponse struct {
 	Path       string    `json:"path"`
 	Quality    string    `json:"quality"`
@@ -92,6 +99,7 @@ func NewServer(movieLibrary *library.Library, fetcher movieFetcher, searcher rel
 	s.mux.HandleFunc("POST /api/movies", s.handleAddMovie)
 	s.mux.HandleFunc("GET /api/search", s.handleSearchMovies)
 	s.mux.HandleFunc("GET /api/movies/{tmdbId}/releases", s.handleSearchReleases)
+	s.mux.HandleFunc("GET /api/downloads", s.handleListDownloads)
 	return s
 }
 
@@ -332,5 +340,30 @@ func toReleaseResponse(d decision.Decision) releaseResponse {
 		Group:       d.Candidate.Release.Group,
 		Quality:     d.Candidate.Quality.String(),
 		Rejections:  d.Rejections,
+	}
+}
+
+func (s *Server) handleListDownloads(w http.ResponseWriter, r *http.Request) {
+	downloads, err := s.movieLibrary.ActiveDownloads()
+	if err != nil {
+		log.Printf("listing active downloads: %v", err)
+		http.Error(w, "Failed to list downloads", http.StatusInternalServerError)
+		return
+	}
+	response := make([]downloadResponse, 0, len(downloads))
+	for _, download := range downloads {
+		response = append(response, downloadResponse{
+			ID:           download.ID,
+			TMDBID:       download.TMDBID,
+			ReleaseTitle: download.ReleaseTitle,
+			Quality:      download.Quality,
+			SizeBytes:    download.SizeBytes,
+			GrabbedAt:    download.GrabbedAt,
+		})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
 	}
 }

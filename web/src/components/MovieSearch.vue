@@ -27,14 +27,27 @@
     </form>
     <Loader v-if="searching" />
     <p v-else-if="error">Error: {{ error }}</p>
-    <p v-else-if="results.length === 0 && searchedFor">No results found for "{{ searchedFor }}"</p>
+    <p v-else-if="results.length === 0 && searchedFor">
+      No results found for "{{ searchedFor }}"
+    </p>
     <ul v-else-if="results.length > 0">
       <li v-for="result in results" :key="result.tmdbId" class="search-result">
-        {{ result.title }} <template v-if="result.year !== 0">({{ result.year }})</template>
-        <span v-if="result.inLibrary" class="status-badge lc-caption status-in-library">
+        {{ result.title }}
+        <template v-if="result.year !== 0">({{ result.year }})</template>
+        <span
+          v-if="result.inLibrary"
+          class="status-badge lc-caption status-in-library"
+        >
           In Library
         </span>
-        <button v-else type="button" @click="addResult(result)" :disabled="addingId !== null">{{ addingId === result.tmdbId ? 'Adding...' : 'Add' }}</button>
+        <button
+          v-else
+          type="button"
+          @click="addResult(result)"
+          :disabled="addingId !== null"
+        >
+          {{ addingId === result.tmdbId ? "Adding..." : "Add" }}
+        </button>
       </li>
     </ul>
     <p v-if="addError">{{ addError }}</p>
@@ -42,63 +55,63 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { addMovie, searchMovies, type SearchResult } from '@/api'
-import Loader from './Loader.vue'
+import { computed, ref } from "vue";
+import { addMovie, searchMovies, type SearchResult } from "@/api";
+import Loader from "./Loader.vue";
 
 const emit = defineEmits<{
-  added: []
-}>()
+  added: [];
+}>();
 
-const addingId = ref<number | null>(null)
-  const addError = ref<string | null>(null)
-const query = ref('')
-const results = ref<SearchResult[]>([])
-const searching = ref(false)
-const error = ref<string | null>(null)
-const searchedFor = ref<string | null>(null)
+const addingId = ref<number | null>(null);
+const addError = ref<string | null>(null);
+const query = ref("");
+const results = ref<SearchResult[]>([]);
+const searching = ref(false);
+const error = ref<string | null>(null);
+const searchedFor = ref<string | null>(null);
 
-const trimmedQuery = computed(() => query.value.trim())
-async function addResult(result:SearchResult) {
-  addingId.value = result.tmdbId
-  addError.value = null
+const trimmedQuery = computed(() => query.value.trim());
+async function addResult(result: SearchResult) {
+  addingId.value = result.tmdbId;
+  addError.value = null;
   try {
-    await addMovie(result.tmdbId)
-    result.inLibrary = true
-    emit('added')
+    await addMovie(result.tmdbId);
+    result.inLibrary = true;
+    emit("added");
   } catch (err) {
-    addError.value = err instanceof Error ? err.message : String(err)
+    addError.value = err instanceof Error ? err.message : String(err);
   } finally {
-    addingId.value = null
+    addingId.value = null;
   }
 }
 async function runSearch() {
   if (searching.value || !trimmedQuery.value) {
-    return
+    return;
   }
 
-  const currentQuery = trimmedQuery.value
-  searching.value = true
-  error.value = null
+  const currentQuery = trimmedQuery.value;
+  searching.value = true;
+  error.value = null;
 
   try {
-    results.value = await searchMovies(currentQuery)
-    searchedFor.value = currentQuery
+    results.value = await searchMovies(currentQuery);
+    searchedFor.value = currentQuery;
   } catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
+    error.value = err instanceof Error ? err.message : String(err);
   } finally {
-    searching.value = false
+    searching.value = false;
   }
 }
 
 function onEscape() {
   if (!query.value) {
-    return
+    return;
   }
-  query.value = ''
-  results.value = []
-  searchedFor.value = null
-  error.value = null
+  query.value = "";
+  results.value = [];
+  searchedFor.value = null;
+  error.value = null;
 }
 </script>
 
