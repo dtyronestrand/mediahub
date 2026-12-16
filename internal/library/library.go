@@ -42,7 +42,7 @@ func Open(filePath string) (*Library, error) {
 	var database *sql.DB
 	var err error
 
-	database, err = sql.Open("sqlite", filePath)
+	database, err = sql.Open("sqlite", filePath+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, fmt.Errorf("opening database %q: %w", filePath, err)
 	}

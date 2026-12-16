@@ -276,3 +276,15 @@ func TestSearchQuery(t *testing.T) {
 		})
 	}
 }
+
+func TestForeignKeysEnabled(t *testing.T) {
+	lib := openTestLibrary(t)
+	var enabled int
+	err := lib.database.QueryRow("PRAGMA foreign_keys").Scan(&enabled)
+	if err != nil {
+		t.Fatalf("reading PRAGMA foreign_keys: %v", err)
+	}
+	if enabled != 1 {
+		t.Errorf("PRAGMA foreign_keys = %d, want 1", enabled)
+	}
+}
