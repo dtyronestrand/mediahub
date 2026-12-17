@@ -73,6 +73,9 @@ func (c *Client) GetShowWithEpisodes(showID int) (Show, []Episode, error) {
 
 	var episodes []Episode
 	for _, season := range show.Seasons {
+		if season.EpisodeCount <= 0 {
+			continue
+		}
 		seasonData, err := c.GetSeason(showID, season.SeasonNumber)
 		if err != nil {
 			return Show{}, nil, fmt.Errorf("getting season %d failed: %w", season.SeasonNumber, err)
