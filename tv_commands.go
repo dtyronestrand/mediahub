@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"io"
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
@@ -8,6 +11,10 @@ import (
 )
 
 const specialsSeason = 0
+
+type showFetcher interface {
+	GetShowWithEpisodes(showID int) (tmdb.Show, []tmdb.Episode, error)
+}
 
 func tmdbToLibraryShow(tmdbShow tmdb.Show) library.Show {
 	return library.Show{
@@ -31,4 +38,23 @@ func tmdbToLibraryEpisodes(tmdbEpisodes []tmdb.Episode) []library.Episode {
 		})
 	}
 	return episodes
+}
+
+func cmdAddShow(out io.Writer, lib *library.Library, fetcher showFetcher, tmdbID int) error {
+	tmdbShow, tmdbEpisodes, err := fetcher.GetShowWithEpisodes(tmdbID)
+	if err != nil {
+		return fmt.Errorf("getting show from TMDB: %w", err)
+	}
+
+	show := tmdbToLibraryShow(tmdbShow)
+	episodes := tmdbToLibraryEpisodes(tmdbEpisodes)
+
+	if err := lib.AddShow(show, episodes); err != nil {
+		if errors.Is(err, library.ErrShowAlreadyExists) {
+			return fmt.Errorf("%s (%d) is already in your library", show.Title, show.Year)
+		}
+		return fmt.Errorf("adding show to library: %w", err)
+	}
+	fmt.Fprintf(out, "Added show: %s (%d) [TMDB ID: %d] with %d episodes\n", show.Title, show.Year, show.TMDBID, len(episodes))
+	return nil
 }
