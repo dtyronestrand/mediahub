@@ -106,3 +106,82 @@ func TestGetSeason(t *testing.T) {
 		t.Errorf("GetSeason(missing season) error = %v, want ErrShowNotFound", err)
 	}
 }
+
+func TestGetShowWithEpisodes(t *testing.T) {
+	responses := map[string]string{
+		"/tv/1396": `{"id": 1396, "name": "Breaking Bad", "first_air_date": "2008-01-20", "seasons": [
+			{"season_number": 0, "episode_count": 1},
+			{"season_number": 1, "episode_count": 2},
+			{"season_number": 2, "episode_count": 1},
+			{"season_number": 3, "episode_count": 0}
+		]}`,
+		"/tv/1396/season/0": `{"season_number": 0, "episodes": [
+			{"season_number": 0, "episode_number": 1, "name": "Good Cop Bad Cop", "air_date": "2009-02-17"}
+		]}`,
+		"/tv/1396/season/1": `{"season_number": 1, "episodes": [
+			{"season_number": 1, "episode_number": 1, "name": "Pilot", "air_date": "2008-01-20"},
+			{"season_number": 1, "episode_number": 2, "name": "Cat's in the Bag...", "air_date": "2008-01-27"}
+		]}`,
+		"/tv/1396/season/2": `{"season_number": 2, "episodes": [
+			{"season_number": 2, "episode_number": 1, "name": "Seven Thirty-Seven", "air_date": "2009-03-08"}
+		]}`,
+	}
+	var requestedPaths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestedPaths = append(requestedPaths, r.URL.Path)
+		body, found := responses[r.URL.Path]
+		if !found {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(body))
+	}))
+	defer server.Close()
+
+	client := NewClient("test_token")
+	client.baseURL = server.URL
+
+	show, episodes, err := client.GetShowWithEpisodes(1396)
+	if err != nil {
+		t.Fatalf("GetShowWithEpisodes() error = %v", err)
+	}
+	if show.Name != "Breaking Bad" {
+		t.Errorf("show name = %q, want Breaking Bad", show.Name)
+	}
+	wantEpisodes := []Episode{
+		{SeasonNumber: 0, EpisodeNumber: 1, Name: "Good Cop Bad Cop", AirDate: "2009-02-17"},
+		{SeasonNumber: 1, EpisodeNumber: 1, Name: "Pilot", AirDate: "2008-01-20"},
+		{SeasonNumber: 1, EpisodeNumber: 2, Name: "Cat's in the Bag...", AirDate: "2008-01-27"},
+		{SeasonNumber: 2, EpisodeNumber: 1, Name: "Seven Thirty-Seven", AirDate: "2009-03-08"},
+	}
+	if !slices.Equal(episodes, wantEpisodes) {
+		t.Errorf("episodes = %+v, want %+v", episodes, wantEpisodes)
+	}
+	wantPaths := []string{"/tv/1396", "/tv/1396/season/0", "/tv/1396/season/1", "/tv/1396/season/2"}
+	if !slices.Equal(requestedPaths, wantPaths) {
+		t.Errorf("requested %v, want %v (season 3 has no episodes, so it is skipped)", requestedPaths, wantPaths)
+	}
+}
+
+func TestGetShowWithEpisodesSeasonFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/tv/1396" {
+			w.Write([]byte(`{"id": 1396, "name": "Breaking Bad", "seasons": [{"season_number": 1, "episode_count": 7}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	client := NewClient("test_token")
+	client.baseURL = server.URL
+
+	show, episodes, err := client.GetShowWithEpisodes(1396)
+	if err == nil {
+		t.Fatal("GetShowWithEpisodes() succeeded, want an error when a season fails")
+	}
+	if show.ID != 0 || episodes != nil {
+		t.Errorf("got show %+v and %d episodes, want nothing on error", show, len(episodes))
+	}
+}

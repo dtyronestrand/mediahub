@@ -65,6 +65,24 @@ func (c *Client) GetSeason(showID int, seasonNumber int) (Season, error) {
 	return season, nil
 }
 
+func (c *Client) GetShowWithEpisodes(showID int) (Show, []Episode, error) {
+	show, err := c.GetShow(showID)
+	if err != nil {
+		return Show{}, nil, fmt.Errorf("getting show failed: %w", err)
+	}
+
+	var episodes []Episode
+	for _, season := range show.Seasons {
+		seasonData, err := c.GetSeason(showID, season.SeasonNumber)
+		if err != nil {
+			return Show{}, nil, fmt.Errorf("getting season %d failed: %w", season.SeasonNumber, err)
+		}
+		episodes = append(episodes, seasonData.Episodes...)
+	}
+
+	return show, episodes, nil
+}
+
 func (s Show) Year() int {
 	t, err := time.Parse("2006-01-02", s.FirstAirDate)
 	if err != nil {
