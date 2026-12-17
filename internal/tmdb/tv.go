@@ -1,0 +1,62 @@
+package tmdb
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+)
+
+var ErrShowNotFound = errors.New("show not found")
+
+type Show struct {
+	ID           int             `json:"id"`
+	Name         string          `json:"name"`
+	FirstAirDate string          `json:"first_air_date"`
+	Seasons      []SeasonSummary `json:"seasons"`
+}
+
+type SeasonSummary struct {
+	SeasonNumber int `json:"season_number"`
+	EpisodeCount int `json:"episode_count"`
+}
+
+func (s Show) Year() int {
+	t, err := time.Parse("2006-01-02", s.FirstAirDate)
+	if err != nil {
+		return 0
+	}
+	return t.Year()
+}
+
+func (c *Client) GetShow(showID int) (Show, error) {
+	showURL := fmt.Sprintf("%s/tv/%d", c.baseURL, showID)
+	request, err := http.NewRequest(http.MethodGet, showURL, nil)
+	if err != nil {
+		return Show{}, fmt.Errorf("building get show request failed: %w", err)
+	}
+
+	request.Header.Set("Authorization", "Bearer "+c.apiKey)
+	request.Header.Set("Accept", "application/json")
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return Show{}, fmt.Errorf("sending get show request failed: %w", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode == http.StatusNotFound {
+		return Show{}, fmt.Errorf("show %d: %w", showID, ErrShowNotFound)
+	}
+	if response.StatusCode != http.StatusOK {
+		return Show{}, fmt.Errorf("get show request failed with status: %s", response.Status)
+	}
+
+	var show Show
+	if err := json.NewDecoder(response.Body).Decode(&show); err != nil {
+		return Show{}, fmt.Errorf("decoding get show response failed: %w", err)
+	}
+
+	return show, nil
+}
