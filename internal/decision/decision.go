@@ -167,11 +167,8 @@ func compareDecisions(first Decision, second Decision) int {
 	if result := cmp.Compare(second.Candidate.Result.Seeders, first.Candidate.Result.Seeders); result != 0 {
 		return result
 	}
-	if result := cmp.Compare(second.Candidate.Result.SizeBytes, first.Candidate.Result.SizeBytes); result != 0 {
-		return result
-	}
+	return cmp.Compare(second.Candidate.Result.SizeBytes, first.Candidate.Result.SizeBytes)
 
-	return 0
 }
 
 func Rank(decisions []Decision) []Decision {

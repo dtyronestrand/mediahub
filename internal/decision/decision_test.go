@@ -1,6 +1,7 @@
 package decision
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -590,7 +591,7 @@ func TestRank(t *testing.T) {
 
 		got := decisionGUIDs(Rank(input))
 		want := []string{"bluray-few-seeders", "webdl-many-seeders"}
-		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		if !slices.Equal(got, want) {
 			t.Errorf("Rank() order = %v, want %v", got, want)
 		}
 	})

@@ -51,6 +51,7 @@ func findTorrentByTag(torrents []qbittorrent.Torrent, tag string) (qbittorrent.T
 	}
 	return qbittorrent.Torrent{}, false
 }
+
 func cmdParse(out io.Writer, releaseName string) error {
 	release := parser.ParseRelease(releaseName)
 	fmt.Fprintf(out, "Parsed release: %s\n", releaseName)
@@ -208,12 +209,11 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 	}
 
 	fmt.Fprintln(out)
-	best, ok := decision.Best(decisions)
-	if !ok {
+	if len(accepted) == 0 {
 		fmt.Fprintln(out, "No acceptable release found.")
 		return nil
 	}
-	fmt.Fprintf(out, "Best: %s\n", formatCandidate(best.Candidate))
+	fmt.Fprintf(out, "Best: %s\n", formatCandidate(accepted[0].Candidate))
 	return nil
 }
 

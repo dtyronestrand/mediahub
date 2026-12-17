@@ -126,10 +126,7 @@ Delete an entry (or move it to "Done") when it's implemented.
   files are public anyway), but a small wrapper could return 404 for paths
   ending in `/` other than `/`.
 
-### One query per movie in `GET /api/movies`
-- `handleListMovies` calls `MovieFileFor` once per movie (the "N+1" pattern).
-- **Idea:** a single `SELECT ... FROM movies LEFT JOIN movie_files USING (tmdb_id)`.
-  Fine at hundreds of movies; worth doing before thousands.
+
 
 ### No download progress percentage
 - The Downloads panel shows what's downloading, not how far along it is.
@@ -143,19 +140,25 @@ Delete an entry (or move it to "Done") when it's implemented.
 ### No way to remove a movie or grab a release from the UI
 - `DELETE /api/movies/{tmdbId}` and `GET /api/movies/{tmdbId}/releases`
   exist in Go, but no buttons call them yet.
-  
+
 ## Code polish (small, optional)
 
-- `TestRank`: replace `len(got) != len(want) || got[0] != want[0] || got[1] != want[1]`
+
+
+
+
+## Done
+- `commands.go`: add a blank line between the end of `findTorrentByTag` and
+  `func cmdParse`.
+- `cmdReleases` calls `decision.Rank` and then `decision.Best` (which ranks
+  again). It could use `accepted[0]` when `len(accepted) > 0`. Not a
+  performance issue at ~40 releases.
+  - `TestRank`: replace `len(got) != len(want) || got[0] != want[0] || got[1] != want[1]`
   with `!slices.Equal(got, want)` so the check works for any length.
 - `compareDecisions`: the last tie-breaker could be
   `return cmp.Compare(second...SizeBytes, first...SizeBytes)` instead of an `if`
   followed by `return 0`. Purely style.
-- `cmdReleases` calls `decision.Rank` and then `decision.Best` (which ranks
-  again). It could use `accepted[0]` when `len(accepted) > 0`. Not a
-  performance issue at ~40 releases.
-- `commands.go`: add a blank line between the end of `findTorrentByTag` and
-  `func cmdParse`.
-
-## Done
-(nothing yet)
+  ### One query per movie in `GET /api/movies`
+- `handleListMovies` calls `MovieFileFor` once per movie (the "N+1" pattern).
+- **Idea:** a single `SELECT ... FROM movies LEFT JOIN movie_files USING (tmdb_id)`.
+  Fine at hundreds of movies; worth doing before thousands.

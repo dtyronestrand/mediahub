@@ -131,7 +131,7 @@ func (s *Server) handleDeleteMovie(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListMovies(w http.ResponseWriter, r *http.Request) {
-	movies, err := s.movieLibrary.List()
+	movies, err := s.movieLibrary.ListWithFiles()
 	if err != nil {
 		log.Printf("listing movies: %v", err)
 		http.Error(w, "Failed to list movies", http.StatusInternalServerError)
@@ -139,20 +139,14 @@ func (s *Server) handleListMovies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response := make([]movieResponse, 0, len(movies))
-	for _, movie := range movies {
-		movieJSON := toMovieResponse(movie)
-		file, found, err := s.movieLibrary.MovieFileFor(movie.TMDBID)
-		if err != nil {
-			log.Printf("getting movie file for TMDB ID %d: %v", movie.TMDBID, err)
-			http.Error(w, "Failed to get movie file", http.StatusInternalServerError)
-			return
-		}
-		if found {
+	for _, entry := range movies {
+		movieJSON := toMovieResponse(entry.Movie)
+		if entry.File != nil {
 			movieJSON.File = &movieFileResponse{
-				Path:       file.Path,
-				Quality:    file.Quality,
-				SizeBytes:  file.SizeBytes,
-				ImportedAt: file.ImportedAt,
+				Path:       entry.File.Path,
+				Quality:    entry.File.Quality,
+				SizeBytes:  entry.File.SizeBytes,
+				ImportedAt: entry.File.ImportedAt,
 			}
 		}
 		response = append(response, movieJSON)
