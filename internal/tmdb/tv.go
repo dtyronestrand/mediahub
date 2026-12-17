@@ -22,6 +22,49 @@ type SeasonSummary struct {
 	EpisodeCount int `json:"episode_count"`
 }
 
+type Season struct {
+	SeasonNumber int       `json:"season_number"`
+	Episodes     []Episode `json:"episodes"`
+}
+
+type Episode struct {
+	SeasonNumber  int    `json:"season_number"`
+	EpisodeNumber int    `json:"episode_number"`
+	Name          string `json:"name"`
+	AirDate       string `json:"air_date"`
+}
+
+func (c *Client) GetSeason(showID int, seasonNumber int) (Season, error) {
+	seasonURL := fmt.Sprintf("%s/tv/%d/season/%d", c.baseURL, showID, seasonNumber)
+	request, err := http.NewRequest(http.MethodGet, seasonURL, nil)
+	if err != nil {
+		return Season{}, fmt.Errorf("building get season request failed: %w", err)
+	}
+
+	request.Header.Set("Authorization", "Bearer "+c.apiKey)
+	request.Header.Set("Accept", "application/json")
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return Season{}, fmt.Errorf("sending get season request failed: %w", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode == http.StatusNotFound {
+		return Season{}, fmt.Errorf("show %d season %d: %w", showID, seasonNumber, ErrShowNotFound)
+	}
+	if response.StatusCode != http.StatusOK {
+		return Season{}, fmt.Errorf("get season request failed with status: %s", response.Status)
+	}
+
+	var season Season
+	if err := json.NewDecoder(response.Body).Decode(&season); err != nil {
+		return Season{}, fmt.Errorf("decoding get season response failed: %w", err)
+	}
+
+	return season, nil
+}
+
 func (s Show) Year() int {
 	t, err := time.Parse("2006-01-02", s.FirstAirDate)
 	if err != nil {

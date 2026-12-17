@@ -59,3 +59,50 @@ func TestGetShow(t *testing.T) {
 		t.Errorf("GetShow(unknown) error = %v, want ErrShowNotFound", err)
 	}
 }
+
+func TestGetSeason(t *testing.T) {
+	var gotPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		if r.URL.Path != "/tv/1396/season/1" {
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"status_code": 34, "status_message": "The resource you requested could not be found."}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{
+			"season_number": 1,
+			"name": "Season 1",
+			"episodes": [
+				{"season_number": 1, "episode_number": 1, "name": "Pilot", "air_date": "2008-01-20", "runtime": 58},
+				{"season_number": 1, "episode_number": 2, "name": "Cat's in the Bag...", "air_date": "2008-01-27", "runtime": 48},
+				{"season_number": 1, "episode_number": 3, "name": "TBA", "air_date": null}
+			]
+		}`))
+	}))
+	defer server.Close()
+
+	client := NewClient("test_token")
+	client.baseURL = server.URL
+
+	season, err := client.GetSeason(1396, 1)
+	if err != nil {
+		t.Fatalf("GetSeason() error = %v", err)
+	}
+	if gotPath != "/tv/1396/season/1" {
+		t.Errorf("path = %q, want /tv/1396/season/1", gotPath)
+	}
+	wantEpisodes := []Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Name: "Pilot", AirDate: "2008-01-20"},
+		{SeasonNumber: 1, EpisodeNumber: 2, Name: "Cat's in the Bag...", AirDate: "2008-01-27"},
+		{SeasonNumber: 1, EpisodeNumber: 3, Name: "TBA", AirDate: ""},
+	}
+	if season.SeasonNumber != 1 || !slices.Equal(season.Episodes, wantEpisodes) {
+		t.Errorf("season = %+v, want season 1 with %+v", season, wantEpisodes)
+	}
+
+	_, err = client.GetSeason(1396, 99)
+	if !errors.Is(err, ErrShowNotFound) {
+		t.Errorf("GetSeason(missing season) error = %v, want ErrShowNotFound", err)
+	}
+}
