@@ -2,6 +2,7 @@ package library
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -105,5 +106,72 @@ func TestEpisodesForeignKey(t *testing.T) {
 	}
 	if remaining != 0 {
 		t.Errorf("%d episodes left after deleting the show, want 0 (ON DELETE CASCADE)", remaining)
+	}
+}
+
+func TestEpisodesFor(t *testing.T) {
+	lib := openTestLibrary(t)
+	breakingBad := Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}
+	episodesOutOfOrder := []Episode{
+		{SeasonNumber: 2, EpisodeNumber: 1, Title: "Seven Thirty-Seven", AirDate: "2009-03-08", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", AirDate: "2008-01-27", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", AirDate: "2008-01-20", Monitored: true},
+		{SeasonNumber: 6, EpisodeNumber: 1, Title: "TBA", AirDate: "", Monitored: false},
+	}
+	if err := lib.AddShow(breakingBad, episodesOutOfOrder); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+
+	got, err := lib.EpisodesFor(1396)
+	if err != nil {
+		t.Fatalf("EpisodesFor() error = %v", err)
+	}
+
+	want := []Episode{
+		{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", AirDate: "2008-01-20", Monitored: true},
+		{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", AirDate: "2008-01-27", Monitored: true},
+		{ShowTMDBID: 1396, SeasonNumber: 2, EpisodeNumber: 1, Title: "Seven Thirty-Seven", AirDate: "2009-03-08", Monitored: true},
+		{ShowTMDBID: 1396, SeasonNumber: 6, EpisodeNumber: 1, Title: "TBA", AirDate: "", Monitored: false},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("EpisodesFor() =\n%+v\nwant\n%+v", got, want)
+	}
+
+	none, err := lib.EpisodesFor(9999)
+	if err != nil {
+		t.Fatalf("EpisodesFor(unknown show) error = %v", err)
+	}
+	if len(none) != 0 {
+		t.Errorf("EpisodesFor(unknown show) = %+v, want none", none)
+	}
+}
+
+func TestListShows(t *testing.T) {
+	lib := openTestLibrary(t)
+	addedOn := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	for _, show := range []Show{
+		{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, AddedOn: addedOn, Monitored: true},
+		{TMDBID: 1399, Title: "Game of Thrones", Year: 2011, AddedOn: addedOn, Monitored: false},
+		{TMDBID: 60059, Title: "Better Call Saul", Year: 2015, AddedOn: addedOn, Monitored: true},
+	} {
+		if err := lib.AddShow(show, nil); err != nil {
+			t.Fatalf("AddShow(%q) error = %v", show.Title, err)
+		}
+	}
+
+	got, err := lib.ListShows()
+	if err != nil {
+		t.Fatalf("ListShows() error = %v", err)
+	}
+	var titles []string
+	for _, show := range got {
+		titles = append(titles, show.Title)
+	}
+	wantTitles := []string{"Better Call Saul", "Breaking Bad", "Game of Thrones"}
+	if !slices.Equal(titles, wantTitles) {
+		t.Errorf("titles = %v, want %v", titles, wantTitles)
+	}
+	if !got[0].AddedOn.Equal(addedOn) || got[2].Monitored {
+		t.Errorf("fields not round-tripped: %+v", got)
 	}
 }
