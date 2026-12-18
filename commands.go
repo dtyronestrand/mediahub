@@ -178,6 +178,12 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
 
 	decisions := decision.Evaluate(candidates, rules)
+	label := fmt.Sprintf("%s (%d)", movie.Title, movie.Year)
+	printReleaseDecisions(out, label, profile, decisions)
+	return nil
+}
+
+func printReleaseDecisions(out io.Writer, label string, profile quality.Profile, decisions []decision.Decision) {
 	accepted := decision.Rank(decisions)
 	var rejected []decision.Decision
 	for _, d := range decisions {
@@ -186,8 +192,7 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 		}
 	}
 
-	fmt.Fprintf(out, "Releases for %s (%d) [profile: %s]: %d found, %d accepted, %d rejected\n",
-		movie.Title, movie.Year, profile.Name, len(decisions), len(accepted), len(rejected))
+	fmt.Fprintf(out, "Releases for %s [profile: %s]: %d found, %d accepted, %d rejected\n", label, profile.Name, len(decisions), len(accepted), len(rejected))
 
 	if len(accepted) > 0 {
 		fmt.Fprintln(out)
@@ -211,10 +216,9 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 	fmt.Fprintln(out)
 	if len(accepted) == 0 {
 		fmt.Fprintln(out, "No acceptable release found.")
-		return nil
+		return
 	}
 	fmt.Fprintf(out, "Best: %s\n", formatCandidate(accepted[0].Candidate))
-	return nil
 }
 
 func formatCandidate(candidate decision.Candidate) string {
