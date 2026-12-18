@@ -244,3 +244,121 @@ func TestEpisodeTag(t *testing.T) {
 		}
 	})
 }
+
+func openBreakingBadLibrary(t *testing.T) *library.Library {
+	t.Helper()
+	lib := openTestLibrary(t)
+	episodes := []library.Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", Monitored: true},
+	}
+	if err := lib.AddShow(library.Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, episodes); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+	return lib
+}
+
+func TestCmdGrabEpisode(t *testing.T) {
+	const mib = int64(1 << 20)
+	goodRelease := indexer.SearchResult{
+		Title:       "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP",
+		GUID:        "guid-grp",
+		SizeBytes:   900 * mib,
+		Seeders:     40,
+		DownloadURL: "https://indexer.example/download/grp?apikey=secret123",
+	}
+
+	t.Run("sends the best release and records it", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		searcher := &stubReleaseSearcher{results: []indexer.SearchResult{goodRelease}}
+		downloader := &stubTorrentAdder{}
+
+		var out strings.Builder
+		if err := cmdGrabEpisode(&out, lib, searcher, downloader, 1396, 1, 2); err != nil {
+			t.Fatalf("cmdGrabEpisode() error = %v", err)
+		}
+
+		if searcher.lastQuery != "Breaking Bad S01E02" {
+			t.Errorf("search query = %q, want %q", searcher.lastQuery, "Breaking Bad S01E02")
+		}
+		if downloader.addCalls != 1 || downloader.lastURL != goodRelease.DownloadURL {
+			t.Errorf("AddTorrent calls = %d, url = %q; want 1 call with the release's URL", downloader.addCalls, downloader.lastURL)
+		}
+		if downloader.lastCategory != downloadCategory {
+			t.Errorf("category = %q, want %q", downloader.lastCategory, downloadCategory)
+		}
+		if downloader.lastTag != "tv-1396-s01e02" {
+			t.Errorf("tag = %q, want %q", downloader.lastTag, "tv-1396-s01e02")
+		}
+		want := "sent to qBittorrent: Breaking.Bad.S01E02.1080p.BluRay.x264-GRP | Bluray-1080p | 900.0 MB | 40 seeders\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
+		}
+		if strings.Contains(out.String(), "apikey") {
+			t.Errorf("output contains the apikey: %q", out.String())
+		}
+
+		active, found, err := lib.ActiveEpisodeDownload(1396, 1, 2)
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownload() error = %v", err)
+		}
+		if !found {
+			t.Fatal("no active download recorded for S01E02")
+		}
+		if active.ReleaseTitle != goodRelease.Title || active.Quality != "Bluray-1080p" || active.SizeBytes != goodRelease.SizeBytes {
+			t.Errorf("recorded download = %+v, want the GRP release, Bluray-1080p, %d bytes", active, goodRelease.SizeBytes)
+		}
+	})
+
+	t.Run("already downloading", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		if _, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 2,
+			ReleaseTitle:  "Breaking.Bad.S01E02.720p.HDTV.x264-OLD",
+			GUID:          "guid-old",
+			Quality:       "HDTV-720p",
+			SizeBytes:     400 * mib,
+		}); err != nil {
+			t.Fatalf("AddEpisodeDownload() error = %v", err)
+		}
+		searcher := &stubReleaseSearcher{results: []indexer.SearchResult{goodRelease}}
+		downloader := &stubTorrentAdder{}
+
+		var out strings.Builder
+		if err := cmdGrabEpisode(&out, lib, searcher, downloader, 1396, 1, 2); err != nil {
+			t.Fatalf("cmdGrabEpisode() error = %v", err)
+		}
+		want := "Breaking Bad S01E02 is already downloading: Breaking.Bad.S01E02.720p.HDTV.x264-OLD\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
+		}
+		if searcher.calls != 0 || downloader.addCalls != 0 {
+			t.Errorf("search calls = %d, add calls = %d; want 0 and 0", searcher.calls, downloader.addCalls)
+		}
+	})
+
+	t.Run("no acceptable release", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		wrongEpisode := goodRelease
+		wrongEpisode.Title = "Breaking.Bad.S01E03.1080p.BluRay.x264-GRP"
+		searcher := &stubReleaseSearcher{results: []indexer.SearchResult{wrongEpisode}}
+		downloader := &stubTorrentAdder{}
+
+		var out strings.Builder
+		if err := cmdGrabEpisode(&out, lib, searcher, downloader, 1396, 1, 2); err != nil {
+			t.Fatalf("cmdGrabEpisode() error = %v", err)
+		}
+		want := "No acceptable release found for Breaking Bad S01E02\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
+		}
+		if downloader.loginCalls != 0 || downloader.addCalls != 0 {
+			t.Errorf("login calls = %d, add calls = %d; want 0 and 0", downloader.loginCalls, downloader.addCalls)
+		}
+		if _, found, _ := lib.ActiveEpisodeDownload(1396, 1, 2); found {
+			t.Error("a download was recorded, want none")
+		}
+	})
+}
