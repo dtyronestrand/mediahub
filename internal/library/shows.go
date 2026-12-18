@@ -180,3 +180,41 @@ func (l *Library) SaveEpisodeFile(file EpisodeFile) error {
 	}
 	return nil
 }
+
+type SeasonProgress struct {
+	SeasonNumber int
+	EpisodeCount int
+	OnDisk       int
+}
+
+func (l *Library) SeasonProgressFor(showTMDBID int) ([]SeasonProgress, error) {
+	rows, err := l.database.Query(`SELECT
+	e.season_number,
+	COUNT(*),
+	COUNT(ef.path)
+FROM episodes e
+LEFT JOIN episode_files ef
+	ON ef.show_tmdb_id = e.show_tmdb_id
+	AND ef.season_number = e.season_number
+	AND ef.episode_number = e.episode_number
+WHERE e.show_tmdb_id = ?
+GROUP BY e.season_number
+ORDER BY e.season_number`, showTMDBID)
+	if err != nil {
+		return nil, fmt.Errorf("querying season progress for show %d: %w", showTMDBID, err)
+	}
+	defer rows.Close()
+
+	var seasons []SeasonProgress
+	for rows.Next() {
+		var season SeasonProgress
+		if err := rows.Scan(&season.SeasonNumber, &season.EpisodeCount, &season.OnDisk); err != nil {
+			return nil, fmt.Errorf("scanning season progress: %w", err)
+		}
+		seasons = append(seasons, season)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating season progress for show %d: %w", showTMDBID, err)
+	}
+	return seasons, nil
+}

@@ -242,3 +242,43 @@ func TestSaveEpisodeFile(t *testing.T) {
 		t.Error("SaveEpisodeFile() for an episode not in the library succeeded, want a foreign key error")
 	}
 }
+
+func TestSeasonProgressFor(t *testing.T) {
+	lib := openTestLibrary(t)
+	episodes := []Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 3, Title: "...And the Bag's in the River", Monitored: true},
+		{SeasonNumber: 2, EpisodeNumber: 1, Title: "Seven Thirty-Seven", Monitored: true},
+		{SeasonNumber: 2, EpisodeNumber: 2, Title: "Grilled", Monitored: true},
+	}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, episodes); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+	if err := lib.AddShow(Show{TMDBID: 60059, Title: "Better Call Saul", Year: 2015, Monitored: true}, []Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Uno", Monitored: true},
+	}); err != nil {
+		t.Fatalf("AddShow(other show) error = %v", err)
+	}
+	for _, file := range []EpisodeFile{
+		{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, Path: "/tv/s01e01.mkv", Quality: "HDTV-720p", SizeBytes: 1},
+		{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 3, Path: "/tv/s01e03.mkv", Quality: "HDTV-720p", SizeBytes: 1},
+		{ShowTMDBID: 60059, SeasonNumber: 1, EpisodeNumber: 1, Path: "/tv/uno.mkv", Quality: "HDTV-720p", SizeBytes: 1},
+	} {
+		if err := lib.SaveEpisodeFile(file); err != nil {
+			t.Fatalf("SaveEpisodeFile() error = %v", err)
+		}
+	}
+
+	got, err := lib.SeasonProgressFor(1396)
+	if err != nil {
+		t.Fatalf("SeasonProgressFor() error = %v", err)
+	}
+	want := []SeasonProgress{
+		{SeasonNumber: 1, EpisodeCount: 3, OnDisk: 2},
+		{SeasonNumber: 2, EpisodeCount: 2, OnDisk: 0},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("SeasonProgressFor() = %+v, want %+v", got, want)
+	}
+}
