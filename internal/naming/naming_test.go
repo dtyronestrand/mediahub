@@ -75,3 +75,52 @@ func TestMovieFile(t *testing.T) {
 		})
 	}
 }
+
+func TestShowFolder(t *testing.T) {
+	if got := ShowFolder("Law & Order: Special Victims Unit", 1999); got != "Law & Order - Special Victims Unit (1999)" {
+		t.Errorf("ShowFolder() = %q, want %q", got, "Law & Order - Special Victims Unit (1999)")
+	}
+}
+
+func TestSeasonFolder(t *testing.T) {
+	tests := []struct {
+		name   string
+		season int
+		want   string
+	}{
+		{name: "single digit padded", season: 5, want: "Season 05"},
+		{name: "two digits", season: 25, want: "Season 25"},
+		{name: "season 0 is specials", season: 0, want: "Specials"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := SeasonFolder(test.season); got != test.want {
+				t.Errorf("SeasonFolder(%d) = %q, want %q", test.season, got, test.want)
+			}
+		})
+	}
+}
+
+func TestEpisodeFile(t *testing.T) {
+	tests := []struct {
+		name        string
+		showTitle   string
+		season      int
+		episode     int
+		qualityName string
+		extension   string
+		want        string
+	}{
+		{name: "plain", showTitle: "Breaking Bad", season: 5, episode: 2, qualityName: "HDTV-720p", extension: ".mkv", want: "Breaking Bad - S05E02 - HDTV-720p.mkv"},
+		{name: "colon in title", showTitle: "Law & Order: Special Victims Unit", season: 25, episode: 5, qualityName: "WEBDL-1080p", extension: ".mkv", want: "Law & Order - Special Victims Unit - S25E05 - WEBDL-1080p.mkv"},
+		{name: "uppercase extension lowered", showTitle: "Doctor Who", season: 0, episode: 1, qualityName: "HDTV-720p", extension: ".MP4", want: "Doctor Who - S00E01 - HDTV-720p.mp4"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := EpisodeFile(test.showTitle, test.season, test.episode, test.qualityName, test.extension)
+			if got != test.want {
+				t.Errorf("EpisodeFile() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}

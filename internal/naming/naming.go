@@ -32,3 +32,19 @@ func MovieFile(title string, year int, qualitName string, extension string) stri
 	baseName := CleanName(fmt.Sprintf("%s (%d) %s", title, year, qualitName))
 	return baseName + strings.ToLower(extension)
 }
+
+func ShowFolder(title string, year int) string {
+	return CleanName(fmt.Sprintf("%s (%d)", title, year))
+}
+
+func SeasonFolder(season int) string {
+	if season == 0 {
+		return "Specials"
+	}
+	return fmt.Sprintf("Season %02d", season)
+}
+
+func EpisodeFile(showTitle string, season int, episode int, qualityName string, extension string) string {
+	baseName := CleanName(fmt.Sprintf("%s - S%02dE%02d - %s", showTitle, season, episode, qualityName))
+	return baseName + strings.ToLower(extension)
+}
