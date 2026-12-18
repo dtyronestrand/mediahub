@@ -104,3 +104,43 @@ func TestCmdAddShow(t *testing.T) {
 		}
 	})
 }
+
+func TestCmdListShows(t *testing.T) {
+	t.Run("empty library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		var out strings.Builder
+		if err := cmdListShows(&out, lib); err != nil {
+			t.Fatalf("cmdListShows() error = %v", err)
+		}
+		if out.String() != "No shows in the library.\n" {
+			t.Errorf("output = %q", out.String())
+		}
+	})
+
+	t.Run("shows with season progress", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		err := lib.AddShow(library.Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, []library.Episode{
+			{SeasonNumber: 0, EpisodeNumber: 1, Title: "Good Cop Bad Cop"},
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Monitored: true},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", Monitored: true},
+		})
+		if err != nil {
+			t.Fatalf("AddShow() error = %v", err)
+		}
+		err = lib.SaveEpisodeFile(library.EpisodeFile{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, Path: "/tv/pilot.mkv", Quality: "HDTV-720p", SizeBytes: 1})
+		if err != nil {
+			t.Fatalf("SaveEpisodeFile() error = %v", err)
+		}
+
+		var out strings.Builder
+		if err := cmdListShows(&out, lib); err != nil {
+			t.Fatalf("cmdListShows() error = %v", err)
+		}
+		want := "Breaking Bad (2008) [TMDB ID: 1396]\n" +
+			"  Specials: 0/1 on disk\n" +
+			"  Season 1: 1/2 on disk\n"
+		if out.String() != want {
+			t.Errorf("output =\n%s\nwant\n%s", out.String(), want)
+		}
+	})
+}

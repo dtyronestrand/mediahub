@@ -33,6 +33,7 @@ func run() error {
 	var grab int
 	var showDownloads bool
 	var addShow int
+	var listShows bool
 
 	flag.IntVar(&releases, "releases", 0, "TMDB ID of a movie to fetch releases for")
 	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
@@ -49,7 +50,7 @@ func run() error {
 	flag.IntVar(&grab, "grab", 0, "Grab a release for a movie by TMDB ID")
 	flag.BoolVar(&showDownloads, "downloads", false, "Show in-progress downloads and their progress in qbittorrent")
 	flag.IntVar(&addShow, "add-show", 0, "Add a show to the library by TMDB ID")
-
+	flag.BoolVar(&listShows, "list-shows", false, "List all shows in the library")
 	flag.Parse()
 
 	if parseName != "" {
@@ -65,6 +66,8 @@ func run() error {
 		return cmdList(os.Stdout, lib)
 	case addMovie != 0:
 		return cmdAdd(os.Stdout, lib, addMovie)
+	case listShows:
+		return cmdListShows(os.Stdout, lib)
 	case addShow != 0:
 		client, err := newTMDBClient()
 		if err != nil {

@@ -58,3 +58,32 @@ func cmdAddShow(out io.Writer, lib *library.Library, fetcher showFetcher, tmdbID
 	fmt.Fprintf(out, "Added show: %s (%d) [TMDB ID: %d] with %d episodes\n", show.Title, show.Year, show.TMDBID, len(episodes))
 	return nil
 }
+
+func seasonLabel(seasonNumber int) string {
+	if seasonNumber == specialsSeason {
+		return "Specials"
+	}
+	return fmt.Sprintf("Season %d", seasonNumber)
+}
+
+func cmdListShows(out io.Writer, lib *library.Library) error {
+	shows, err := lib.ListShows()
+	if err != nil {
+		return fmt.Errorf("listing shows: %w", err)
+	}
+	if len(shows) == 0 {
+		fmt.Fprintln(out, "No shows in the library.")
+		return nil
+	}
+	for _, show := range shows {
+		seasons, err := lib.SeasonProgressFor(show.TMDBID)
+		if err != nil {
+			return fmt.Errorf("getting season progress for %s: %w", show.Title, err)
+		}
+		fmt.Fprintf(out, "%s (%d) [TMDB ID: %d]\n", show.Title, show.Year, show.TMDBID)
+		for _, season := range seasons {
+			fmt.Fprintf(out, "  %s: %d/%d on disk\n", seasonLabel(season.SeasonNumber), season.OnDisk, season.EpisodeCount)
+		}
+	}
+	return nil
+}
