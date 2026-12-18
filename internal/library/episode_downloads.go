@@ -1,6 +1,7 @@
 package library
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -53,4 +54,21 @@ func (l *Library) AddEpisodeDownload(download EpisodeDownload) (EpisodeDownload,
 	}
 	download.ID = int(id)
 	return download, nil
+}
+
+func (l *Library) ActiveEpisodeDownload(showTMDBID, season, episode int) (EpisodeDownload, bool, error) {
+	var download EpisodeDownload
+	err := l.database.QueryRow(
+		`SELECT id, show_tmdb_id, season_number, episode_number, release_title, guid, quality, size_bytes, status, grabbed_at
+		FROM episode_downloads
+		WHERE show_tmdb_id = ? AND season_number = ? AND episode_number = ? AND status = ?`,
+		showTMDBID, season, episode, DownloadStatusDownloading,
+	).Scan(&download.ID, &download.ShowTMDBID, &download.SeasonNumber, &download.EpisodeNumber, &download.ReleaseTitle, &download.GUID, &download.Quality, &download.SizeBytes, &download.Status, &download.GrabbedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return EpisodeDownload{}, false, nil
+	}
+	if err != nil {
+		return EpisodeDownload{}, false, fmt.Errorf("querying active episode download: %w", err)
+	}
+	return download, true, nil
 }

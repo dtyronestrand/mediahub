@@ -59,3 +59,62 @@ func TestAddEpisodeDownload(t *testing.T) {
 		}
 	})
 }
+
+func TestActiveEpisodeDownload(t *testing.T) {
+	lib := openTestLibrary(t)
+	episodes := []Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", Monitored: true},
+	}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, episodes); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+	saved, err := lib.AddEpisodeDownload(EpisodeDownload{
+		ShowTMDBID:    1396,
+		SeasonNumber:  1,
+		EpisodeNumber: 1,
+		ReleaseTitle:  "Breaking.Bad.S01E01.720p.HDTV.x264-GRP",
+		GUID:          "guid-1",
+		Quality:       "HDTV-720p",
+		SizeBytes:     900,
+	})
+	if err != nil {
+		t.Fatalf("AddEpisodeDownload() error = %v", err)
+	}
+
+	t.Run("episode with an active download", func(t *testing.T) {
+		got, found, err := lib.ActiveEpisodeDownload(1396, 1, 1)
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownload() error = %v", err)
+		}
+		if !found {
+			t.Fatal("found = false, want true")
+		}
+		if got.ID != saved.ID || got.ReleaseTitle != saved.ReleaseTitle || got.Status != DownloadStatusDownloading {
+			t.Errorf("ActiveEpisodeDownload() = %+v, want ID %d, %q, downloading", got, saved.ID, saved.ReleaseTitle)
+		}
+	})
+
+	t.Run("episode with no download", func(t *testing.T) {
+		_, found, err := lib.ActiveEpisodeDownload(1396, 1, 2)
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownload() error = %v", err)
+		}
+		if found {
+			t.Error("found = true for S01E02, want false")
+		}
+	})
+
+	t.Run("finished downloads don't count", func(t *testing.T) {
+		if _, err := lib.database.Exec(`UPDATE episode_downloads SET status = 'completed' WHERE id = ?`, saved.ID); err != nil {
+			t.Fatalf("marking download completed: %v", err)
+		}
+		_, found, err := lib.ActiveEpisodeDownload(1396, 1, 1)
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownload() error = %v", err)
+		}
+		if found {
+			t.Error("found = true after the download completed, want false")
+		}
+	})
+}
