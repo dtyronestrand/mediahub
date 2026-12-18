@@ -306,3 +306,42 @@ func TestEpisodeSearchQuery(t *testing.T) {
 		})
 	}
 }
+
+func TestEpisodeDownloadsTable(t *testing.T) {
+	lib := openTestLibrary(t)
+	pilot := Episode{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", AirDate: "2008-01-20", Monitored: true}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, []Episode{pilot}); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+	insertDownload := `INSERT INTO episode_downloads
+		(show_tmdb_id, season_number, episode_number, release_title, guid, quality, size_bytes, status, grabbed_at)
+		VALUES (1396, ?, ?, 'Breaking.Bad.S01E01.720p.HDTV.x264-GRP', 'guid-1', 'HDTV-720p', 1000, ?, ?)`
+
+	t.Run("episode must exist", func(t *testing.T) {
+		_, err := lib.database.Exec(insertDownload, 1, 2, "downloading", time.Now().UTC())
+		if err == nil {
+			t.Fatal("inserting a download for S01E02, which isn't in the episodes table, succeeded; want a foreign key error")
+		}
+	})
+
+	t.Run("only one active download per episode", func(t *testing.T) {
+		if _, err := lib.database.Exec(insertDownload, 1, 1, "downloading", time.Now().UTC()); err != nil {
+			t.Fatalf("first active download: %v", err)
+		}
+		if _, err := lib.database.Exec(insertDownload, 1, 1, "downloading", time.Now().UTC()); err == nil {
+			t.Fatal("second active download for S01E01 succeeded; want a unique index error")
+		}
+		if _, err := lib.database.Exec(insertDownload, 1, 1, "failed", time.Now().UTC()); err != nil {
+			t.Fatalf("a failed download alongside the active one should be allowed: %v", err)
+		}
+	})
+
+	t.Run("deleting the show removes its downloads", func(t *testing.T) {
+		if _, err := lib.database.Exec(`DELETE FROM shows WHERE tmdb_id = 1396`); err != nil {
+			t.Fatalf("deleting show: %v", err)
+		}
+		if got := countRows(t, lib, "SELECT COUNT(*) FROM episode_downloads"); got != 0 {
+			t.Errorf("episode_downloads = %d after deleting the show, want 0", got)
+		}
+	})
+}

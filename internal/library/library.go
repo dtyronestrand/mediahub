@@ -82,6 +82,14 @@ func Open(filePath string) (*Library, error) {
 		database.Close()
 		return nil, fmt.Errorf("creating episodes table: %w", err)
 	}
+	if _, err = database.Exec(createEpisodeDownloadsTable); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating episode_downloads table: %w", err)
+	}
+	if _, err = database.Exec(createEpisodeDownloadsActiveIndex); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating episode_downloads active index: %w", err)
+	}
 	if _, err = database.Exec(createEpisodeFilesTable); err != nil {
 		database.Close()
 		return nil, fmt.Errorf("creating episode_files table: %w", err)

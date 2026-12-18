@@ -150,6 +150,24 @@ PRIMARY KEY (show_tmdb_id, season_number, episode_number),
 FOREIGN KEY (show_tmdb_id, season_number, episode_number) REFERENCES episodes(show_tmdb_id, season_number, episode_number) ON DELETE CASCADE
 )
 `
+const createEpisodeDownloadsTable = `
+CREATE TABLE IF NOT EXISTS episode_downloads (
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+show_tmdb_id INTEGER NOT NULL,
+season_number INTEGER NOT NULL,
+episode_number INTEGER NOT NULL,
+release_title TEXT NOT NULL,
+guid TEXT NOT NULL,
+quality TEXT NOT NULL,
+size_bytes INTEGER NOT NULL,
+status TEXT NOT NULL,
+grabbed_at DATETIME NOT NULL,
+FOREIGN KEY (show_tmdb_id, season_number, episode_number) REFERENCES episodes(show_tmdb_id, season_number, episode_number) ON DELETE CASCADE
+)
+`
+
+const createEpisodeDownloadsActiveIndex = `
+CREATE UNIQUE INDEX IF NOT EXISTS downloads_one_active_per_episode ON episode_downloads (show_tmdb_id, season_number, episode_number) WHERE status = 'downloading';`
 
 type EpisodeFile struct {
 	ShowTMDBID    int

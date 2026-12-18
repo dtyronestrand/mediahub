@@ -55,6 +55,8 @@ Delete an entry (or move it to "Done") when it's implemented.
   name contains any listed word (fanedit, cam, telesync, ...). Fits the
   existing `Rule` closure pattern.
 
+### Alternative Titles
+- Match TMDB alternative titles (e.g. Law and Order SVU)
 ## Configuration
 
 ### Hard-coded profile and limits
@@ -103,6 +105,7 @@ Delete an entry (or move it to "Done") when it's implemented.
 
 ### Mediahub doesn't notice when a library file is deleted or goes missing
 - A disk scan could check each movie_files path with os.Stat and remove rows whose    file is gone.
+
 ## Code structure
 
 ### `cmdReleases` and `cmdGrab` repeat the same steps
