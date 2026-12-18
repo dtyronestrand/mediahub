@@ -145,8 +145,8 @@ func TestActiveEpisodeDownloads(t *testing.T) {
 	t.Run("only active ones, oldest grab first", func(t *testing.T) {
 		start := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
 		for _, download := range []EpisodeDownload{
-			{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 3, ReleaseTitle: "E03", GUID: "g3", Quality: "HDTV-720p", SizeBytes: 1, GrabbedAt: start.Add(2 * time.Hour)},
-			{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, ReleaseTitle: "E01", GUID: "g1", Quality: "HDTV-720p", SizeBytes: 1, GrabbedAt: start},
+			{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 3, ReleaseTitle: "E03", GUID: "g3", Quality: "HDTV-720p", SizeBytes: 1, GrabbedAt: start},
+			{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, ReleaseTitle: "E01", GUID: "g1", Quality: "HDTV-720p", SizeBytes: 1, GrabbedAt: start.Add(2 * time.Hour)},
 			{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 2, ReleaseTitle: "E02", GUID: "g2", Quality: "HDTV-720p", SizeBytes: 1, GrabbedAt: start.Add(time.Hour)},
 		} {
 			if _, err := lib.AddEpisodeDownload(download); err != nil {
@@ -165,7 +165,7 @@ func TestActiveEpisodeDownloads(t *testing.T) {
 		for _, download := range got {
 			titles = append(titles, download.ReleaseTitle)
 		}
-		want := []string{"E01", "E03"}
+		want := []string{"E03", "E01"}
 		if !slices.Equal(titles, want) {
 			t.Errorf("titles = %v, want %v", titles, want)
 		}

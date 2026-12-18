@@ -77,7 +77,8 @@ func (l *Library) ActiveEpisodeDownloads() ([]EpisodeDownload, error) {
 	rows, err := l.database.Query(
 		`SELECT id, show_tmdb_id, season_number, episode_number, release_title, guid, quality, size_bytes, status, grabbed_at
 		FROM episode_downloads
-		WHERE status = ?`,
+		WHERE status = ?
+		ORDER BY grabbed_at`,
 		DownloadStatusDownloading,
 	)
 	if err != nil {
