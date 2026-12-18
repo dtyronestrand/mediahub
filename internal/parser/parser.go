@@ -19,6 +19,9 @@ type Release struct {
 	Source     string
 	Codec      string
 	Group      string
+	isTV       bool
+	Season     int
+	Episode    int
 }
 
 var codecAliases = map[string]string{
@@ -60,6 +63,7 @@ var resRegex = regexp.MustCompile(`(?i)` + before + `(\d+p|4k|uhd)` + after)
 var yearRegex = regexp.MustCompile(`.*[._\s()\[\]{}]((?:19|20)\d{2})` + after)
 var sourceRegex = aliasRegex(sourceAliases)
 var codecRegex = aliasRegex(codecAliases)
+var episodeRegex = regexp.MustCompile(`(?i)` + before + `S(\d{1,2})(?:E(\d{1,3}))?` + after)
 var groupRegex = regexp.MustCompile(`-([A-Za-z0-9]+)(?:\s*\[[^\]]*\])*$`)
 
 func ParseRelease(name string) Release {
@@ -178,4 +182,27 @@ func formatTitle(title string) string {
 	replacer := strings.NewReplacer(".", " ", "_", " ")
 	title = strings.Join(strings.Fields(replacer.Replace(title)), " ")
 	return title
+}
+
+func findEpisode(name string) (season, episode, start, end int, ok bool) {
+	loc := episodeRegex.FindStringSubmatchIndex(name)
+	if len(loc) < 6 {
+		return 0, 0, 0, 0, false
+	}
+
+	season, err := strconv.Atoi(name[loc[2]:loc[3]])
+	if err != nil {
+		return 0, 0, 0, 0, false
+	}
+	end = loc[3]
+
+	if loc[4] != -1 {
+		episode, err = strconv.Atoi(name[loc[4]:loc[5]])
+		if err != nil {
+			return 0, 0, 0, 0, false
+		}
+		end = loc[5]
+	}
+	start = loc[2] - 1
+	return season, episode, start, end, true
 }
