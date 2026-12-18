@@ -110,7 +110,7 @@ func (l *Library) UpdateEpisodeDownloadStatus(id int, status DownloadStatus) err
 	}
 	rowsChanged, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("checking affected when updating episode download status: %w", err)
+		return fmt.Errorf("checking rows affected when updating episode download status: %w", err)
 	}
 	if rowsChanged == 0 {
 		return fmt.Errorf("updating status of episode download %d: %w", id, ErrDownloadNotFound)

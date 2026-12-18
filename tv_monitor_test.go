@@ -1,0 +1,74 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/dtyronestrand/mediahub/internal/library"
+)
+
+func TestImportEpisodeDownload(t *testing.T) {
+	t.Run("imports the episode into show and season folders", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		download, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 2,
+			ReleaseTitle:  "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP",
+			GUID:          "guid-breaking-bad-s01e02",
+			Quality:       "Bluray-1080p",
+			SizeBytes:     500,
+		})
+		if err != nil {
+			t.Fatalf("AddEpisodeDownload() error = %v", err)
+		}
+
+		releaseFolder := filepath.Join(t.TempDir(), "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP")
+		writeDownloadedFile(t, filepath.Join(releaseFolder, "breaking.bad.s01e02.1080p.bluray.x264-grp.mkv"), 500)
+		writeDownloadedFile(t, filepath.Join(releaseFolder, "Sample", "sample.mkv"), 50)
+		tvPath := t.TempDir()
+
+		got, err := importEpisodeDownload(lib, download, releaseFolder, tvPath)
+		if err != nil {
+			t.Fatalf("importEpisodeDownload() error = %v", err)
+		}
+
+		want := filepath.Join(tvPath, "Breaking Bad (2008)", "Season 01", "Breaking Bad - S01E02 - Bluray-1080p.mkv")
+		if got != want {
+			t.Errorf("importEpisodeDownload() = %q, want %q", got, want)
+		}
+
+		info, err := os.Stat(want)
+		if err != nil {
+			t.Fatalf("imported file is missing: %v", err)
+		}
+		if info.Size() != 500 {
+			t.Errorf("imported file is %d bytes, want 500 (the episode, not the sample)", info.Size())
+		}
+
+		seasons, err := lib.SeasonProgressFor(1396)
+		if err != nil {
+			t.Fatalf("SeasonProgressFor() error = %v", err)
+		}
+		if len(seasons) != 1 || seasons[0].OnDisk != 1 {
+			t.Errorf("SeasonProgressFor(1396) = %+v, want 1 season with OnDisk = 1", seasons)
+		}
+	})
+
+	t.Run("show not in library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		download := library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 2,
+			Quality:       "Bluray-1080p",
+		}
+
+		_, err := importEpisodeDownload(lib, download, t.TempDir(), t.TempDir())
+		if !errors.Is(err, library.ErrShowNotFound) {
+			t.Fatalf("importEpisodeDownload() error = %v, want ErrShowNotFound", err)
+		}
+	})
+}

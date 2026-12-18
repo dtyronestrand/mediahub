@@ -1,0 +1,51 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/dtyronestrand/mediahub/internal/importer"
+	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/naming"
+)
+
+func importEpisodeDownload(lib *library.Library, download library.EpisodeDownload, contentPath string, tvPath string) (string, error) {
+	show, err := lib.GetShow(download.ShowTMDBID)
+	if err != nil {
+		return "", fmt.Errorf("looking up show %d: %w", download.ShowTMDBID, err)
+	}
+	sourcePath, err := importer.FindMovieFile(contentPath)
+	if err != nil {
+		return "", err
+	}
+	destinationPath := filepath.Join(
+		tvPath,
+		naming.ShowFolder(show.Title, show.Year),
+		naming.SeasonFolder(download.SeasonNumber),
+		naming.EpisodeFile(show.Title, download.SeasonNumber, download.EpisodeNumber, download.Quality, filepath.Ext(sourcePath)),
+	)
+	if err := importer.ImportFile(sourcePath, destinationPath); err != nil {
+		return "", err
+	}
+
+	info, err := os.Stat(destinationPath)
+	if err != nil {
+		return "", fmt.Errorf("checking imported file: %w", err)
+	}
+	err = lib.SaveEpisodeFile(library.EpisodeFile{
+		ShowTMDBID:    show.TMDBID,
+		SeasonNumber:  download.SeasonNumber,
+		EpisodeNumber: download.EpisodeNumber,
+		Quality:       download.Quality,
+		Path:          destinationPath,
+		SizeBytes:     info.Size(),
+		ImportedAt:    time.Now(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("saving episode file: %w", err)
+	}
+	return destinationPath, nil
+
+}
