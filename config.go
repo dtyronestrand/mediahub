@@ -20,6 +20,7 @@ type Config struct {
 	QBittorrentUsername string `env:"QBITTORRENT_USERNAME"`
 	QBittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
 	MoviesPath          string `env:"MOVIES_PATH"`
+	TVPath              string `env:"TV_PATH"`
 }
 
 func getConfig() (Config, error) {
@@ -84,4 +85,15 @@ func moviesPath() (string, error) {
 		return "", errors.New("MOVIES_PATH environment variable must be set")
 	}
 	return cfg.MoviesPath, nil
+}
+
+func tvPath() (string, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return "", err
+	}
+	if cfg.TVPath == "" {
+		return "", errors.New("TV_PATH environment variable must be set")
+	}
+	return cfg.TVPath, nil
 }
