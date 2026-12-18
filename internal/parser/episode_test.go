@@ -32,3 +32,78 @@ func TestFindEpisode(t *testing.T) {
 		})
 	}
 }
+
+func TestParseReleaseTV(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  Release
+	}{
+		{
+			name:  "single episode",
+			input: "Breaking.Bad.S01E02.720p.HDTV.x264-GROUP",
+			want: Release{
+				Title:      "Breaking Bad",
+				Resolution: "720p",
+				Source:     "HDTV",
+				Codec:      "H.264",
+				Group:      "GROUP",
+				IsTV:       true,
+				Season:     1,
+				Episode:    2,
+			},
+		},
+		{
+			name:  "season pack",
+			input: "Breaking.Bad.S01.1080p.BluRay.x264-GROUP",
+			want: Release{
+				Title:      "Breaking Bad",
+				Resolution: "1080p",
+				Source:     "BluRay",
+				Codec:      "H.264",
+				Group:      "GROUP",
+				IsTV:       true,
+				Season:     1,
+				Episode:    0,
+			},
+		},
+		{
+			name:  "year before the marker",
+			input: "Doctor.Who.2005.S01E01.720p.WEB-DL.x264-GROUP",
+			want: Release{
+				Title:      "Doctor Who",
+				Year:       2005,
+				Resolution: "720p",
+				Source:     "WEB-DL",
+				Codec:      "H.264",
+				Group:      "GROUP",
+				IsTV:       true,
+				Season:     1,
+				Episode:    1,
+			},
+		},
+		{
+			name:  "episode title after the marker",
+			input: "The.Office.US.S03E14.Ben.Franklin.720p.WEB-DL.x264-GROUP",
+			want: Release{
+				Title:      "The Office US",
+				Resolution: "720p",
+				Source:     "WEB-DL",
+				Codec:      "H.264",
+				Group:      "GROUP",
+				IsTV:       true,
+				Season:     3,
+				Episode:    14,
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := ParseRelease(test.input)
+			if got != test.want {
+				t.Errorf("ParseRelease(%q)\n got: %+v\nwant: %+v", test.input, got, test.want)
+			}
+		})
+	}
+}

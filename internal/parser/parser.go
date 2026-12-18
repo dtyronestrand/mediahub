@@ -19,7 +19,7 @@ type Release struct {
 	Source     string
 	Codec      string
 	Group      string
-	isTV       bool
+	IsTV       bool
 	Season     int
 	Episode    int
 }
@@ -87,6 +87,15 @@ func ParseRelease(name string) Release {
 		}
 	}
 
+	if season, episode, start, end, ok := findEpisode(name); ok {
+		rel.IsTV = true
+		rel.Season = season
+		rel.Episode = episode
+		if start < titleEnd {
+			titleEnd = start
+			meta = name[end:]
+		}
+	}
 	source, sourceEnd := findSource(meta)
 	rel.Source = source
 	rel.Codec = findCodec(meta)
