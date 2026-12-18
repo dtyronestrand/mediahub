@@ -218,3 +218,7 @@ ORDER BY e.season_number`, showTMDBID)
 	}
 	return seasons, nil
 }
+
+func (s Show) EpisodeSearchQuery(season, episode int) string {
+	return fmt.Sprintf("%s S%02dE%02d", s.Title, season, episode)
+}

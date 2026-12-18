@@ -282,3 +282,27 @@ func TestSeasonProgressFor(t *testing.T) {
 		t.Errorf("SeasonProgressFor() = %+v, want %+v", got, want)
 	}
 }
+
+func TestEpisodeSearchQuery(t *testing.T) {
+	tests := []struct {
+		name    string
+		show    Show
+		season  int
+		episode int
+		want    string
+	}{
+		{name: "single digits get a leading zero", show: Show{Title: "Breaking Bad"}, season: 1, episode: 2, want: "Breaking Bad S01E02"},
+		{name: "two digit numbers", show: Show{Title: "The Office"}, season: 3, episode: 14, want: "The Office S03E14"},
+		{name: "specials season", show: Show{Title: "Doctor Who"}, season: 0, episode: 1, want: "Doctor Who S00E01"},
+		{name: "three digit episode", show: Show{Title: "One Piece"}, season: 1, episode: 105, want: "One Piece S01E105"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := test.show.EpisodeSearchQuery(test.season, test.episode)
+			if got != test.want {
+				t.Errorf("EpisodeSearchQuery(%d, %d) = %q, want %q", test.season, test.episode, got, test.want)
+			}
+		})
+	}
+}
