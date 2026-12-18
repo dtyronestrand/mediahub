@@ -16,6 +16,7 @@ var (
 	ErrAlreadyDownloading = errors.New("movie is already downloading")
 	ErrDownloadNotFound   = errors.New("download not found")
 	ErrShowAlreadyExists  = errors.New("show already exists")
+	ErrShowNotFound       = errors.New("show not found")
 )
 
 type Library struct {
@@ -165,4 +166,18 @@ func (m Movie) SearchQuery() string {
 		return fmt.Sprintf("%s %d", m.Title, m.Year)
 	}
 	return m.Title
+}
+
+func (l *Library) GetShow(tmdbID int) (Show, error) {
+	var show Show
+	err := l.database.QueryRow(
+		"SELECT tmdb_id, title, year, added_at, monitored FROM shows WHERE tmdb_id = ?", tmdbID).Scan(
+		&show.TMDBID, &show.Title, &show.Year, &show.AddedOn, &show.Monitored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Show{}, fmt.Errorf("show %d: %w", tmdbID, ErrShowNotFound)
+	}
+	if err != nil {
+		return Show{}, fmt.Errorf("getting show %d: %w", tmdbID, err)
+	}
+	return show, nil
 }

@@ -288,3 +288,30 @@ func TestForeignKeysEnabled(t *testing.T) {
 		t.Errorf("PRAGMA foreign_keys = %d, want 1", enabled)
 	}
 }
+
+func TestGetShow(t *testing.T) {
+	lib := openTestLibrary(t)
+	addedOn := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	want := Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, AddedOn: addedOn, Monitored: true}
+	if err := lib.AddShow(want, nil); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+
+	t.Run("show in library", func(t *testing.T) {
+		got, err := lib.GetShow(1396)
+		if err != nil {
+			t.Fatalf("GetShow(1396) error = %v", err)
+		}
+		if got.TMDBID != want.TMDBID || got.Title != want.Title || got.Year != want.Year ||
+			!got.AddedOn.Equal(want.AddedOn) || got.Monitored != want.Monitored {
+			t.Errorf("GetShow(1396) = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("show not in library", func(t *testing.T) {
+		_, err := lib.GetShow(99999)
+		if !errors.Is(err, ErrShowNotFound) {
+			t.Fatalf("GetShow(99999) error = %v, want %v", err, ErrShowNotFound)
+		}
+	})
+}
