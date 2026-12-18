@@ -63,6 +63,9 @@ func cmdParse(out io.Writer, releaseName string) error {
 	fmt.Fprintf(out, "Source:     %s\n", release.Source)
 	fmt.Fprintf(out, "Codec:      %s\n", release.Codec)
 	fmt.Fprintf(out, "Group:      %s\n", release.Group)
+	if release.Season > -1 && release.Episode > 0 {
+		fmt.Fprintf(out, "Season:%02d Episode:%02d\n", release.Season, release.Episode)
+	}
 	return nil
 }
 func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, downloader torrentAdder, tmdbID int) error {

@@ -2,7 +2,9 @@ package library
 
 import (
 	"errors"
+	"slices"
 	"testing"
+	"time"
 )
 
 func TestAddEpisodeDownload(t *testing.T) {
@@ -115,6 +117,57 @@ func TestActiveEpisodeDownload(t *testing.T) {
 		}
 		if found {
 			t.Error("found = true after the download completed, want false")
+		}
+	})
+}
+
+func TestActiveEpisodeDownloads(t *testing.T) {
+	lib := openTestLibrary(t)
+	episodes := []Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 3, Title: "...And the Bag's in the River", Monitored: true},
+	}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, episodes); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+
+	t.Run("none yet", func(t *testing.T) {
+		got, err := lib.ActiveEpisodeDownloads()
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownloads() error = %v", err)
+		}
+		if len(got) != 0 {
+			t.Errorf("ActiveEpisodeDownloads() = %+v, want none", got)
+		}
+	})
+
+	t.Run("only active ones, oldest grab first", func(t *testing.T) {
+		start := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+		for _, download := range []EpisodeDownload{
+			{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 3, ReleaseTitle: "E03", GUID: "g3", Quality: "HDTV-720p", SizeBytes: 1, GrabbedAt: start.Add(2 * time.Hour)},
+			{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, ReleaseTitle: "E01", GUID: "g1", Quality: "HDTV-720p", SizeBytes: 1, GrabbedAt: start},
+			{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 2, ReleaseTitle: "E02", GUID: "g2", Quality: "HDTV-720p", SizeBytes: 1, GrabbedAt: start.Add(time.Hour)},
+		} {
+			if _, err := lib.AddEpisodeDownload(download); err != nil {
+				t.Fatalf("AddEpisodeDownload(%s) error = %v", download.ReleaseTitle, err)
+			}
+		}
+		if _, err := lib.database.Exec(`UPDATE episode_downloads SET status = 'completed' WHERE release_title = 'E02'`); err != nil {
+			t.Fatalf("marking E02 completed: %v", err)
+		}
+
+		got, err := lib.ActiveEpisodeDownloads()
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownloads() error = %v", err)
+		}
+		var titles []string
+		for _, download := range got {
+			titles = append(titles, download.ReleaseTitle)
+		}
+		want := []string{"E01", "E03"}
+		if !slices.Equal(titles, want) {
+			t.Errorf("titles = %v, want %v", titles, want)
 		}
 	})
 }

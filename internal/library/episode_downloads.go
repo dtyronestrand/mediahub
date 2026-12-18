@@ -72,3 +72,29 @@ func (l *Library) ActiveEpisodeDownload(showTMDBID, season, episode int) (Episod
 	}
 	return download, true, nil
 }
+
+func (l *Library) ActiveEpisodeDownloads() ([]EpisodeDownload, error) {
+	rows, err := l.database.Query(
+		`SELECT id, show_tmdb_id, season_number, episode_number, release_title, guid, quality, size_bytes, status, grabbed_at
+		FROM episode_downloads
+		WHERE status = ?`,
+		DownloadStatusDownloading,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("querying active episode downloads: %w", err)
+	}
+	defer rows.Close()
+
+	var downloads []EpisodeDownload
+	for rows.Next() {
+		var download EpisodeDownload
+		if err := rows.Scan(&download.ID, &download.ShowTMDBID, &download.SeasonNumber, &download.EpisodeNumber, &download.ReleaseTitle, &download.GUID, &download.Quality, &download.SizeBytes, &download.Status, &download.GrabbedAt); err != nil {
+			return nil, fmt.Errorf("scanning active episode download: %w", err)
+		}
+		downloads = append(downloads, download)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating active episode downloads: %w", err)
+	}
+	return downloads, nil
+}
