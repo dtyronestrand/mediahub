@@ -171,3 +171,51 @@ func TestActiveEpisodeDownloads(t *testing.T) {
 		}
 	})
 }
+
+func TestUpdateEpisodeDownloadStatus(t *testing.T) {
+	lib := openTestLibrary(t)
+	pilot := Episode{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", AirDate: "2008-01-20", Monitored: true}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, []Episode{pilot}); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+	download := EpisodeDownload{
+		ShowTMDBID:    1396,
+		SeasonNumber:  1,
+		EpisodeNumber: 1,
+		ReleaseTitle:  "Breaking.Bad.S01E01.720p.HDTV.x264-GRP",
+		GUID:          "guid-1",
+		Quality:       "HDTV-720p",
+		SizeBytes:     900,
+	}
+
+	t.Run("completed download lets the episode be grabbed again", func(t *testing.T) {
+		first, err := lib.AddEpisodeDownload(download)
+		if err != nil {
+			t.Fatalf("AddEpisodeDownload() error = %v", err)
+		}
+		if err := lib.UpdateEpisodeDownloadStatus(first.ID, DownloadStatusCompleted); err != nil {
+			t.Fatalf("UpdateEpisodeDownloadStatus() error = %v", err)
+		}
+		_, found, err := lib.ActiveEpisodeDownload(1396, 1, 1)
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownload() error = %v", err)
+		}
+		if found {
+			t.Fatal("found = true after completing the download, want false")
+		}
+		second, err := lib.AddEpisodeDownload(download)
+		if err != nil {
+			t.Fatalf("second AddEpisodeDownload() error = %v", err)
+		}
+		if second.ID == first.ID {
+			t.Errorf("second.ID = %d, want a new row ID distinct from %d", second.ID, first.ID)
+		}
+	})
+
+	t.Run("unknown ID returns ErrDownloadNotFound", func(t *testing.T) {
+		err := lib.UpdateEpisodeDownloadStatus(999, DownloadStatusCompleted)
+		if !errors.Is(err, ErrDownloadNotFound) {
+			t.Fatalf("UpdateEpisodeDownloadStatus(999) error = %v, want ErrDownloadNotFound", err)
+		}
+	})
+}

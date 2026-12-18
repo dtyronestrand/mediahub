@@ -99,3 +99,21 @@ func (l *Library) ActiveEpisodeDownloads() ([]EpisodeDownload, error) {
 	}
 	return downloads, nil
 }
+
+func (l *Library) UpdateEpisodeDownloadStatus(id int, status DownloadStatus) error {
+	result, err := l.database.Exec(
+		`UPDATE episode_downloads SET status = ? WHERE id = ?`,
+		status, id,
+	)
+	if err != nil {
+		return fmt.Errorf("updating episode download status: %w", err)
+	}
+	rowsChanged, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("checking affected when updating episode download status: %w", err)
+	}
+	if rowsChanged == 0 {
+		return fmt.Errorf("updating status of episode download %d: %w", id, ErrDownloadNotFound)
+	}
+	return nil
+}
