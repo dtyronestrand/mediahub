@@ -120,3 +120,7 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSea
 	printReleaseDecisions(out, query, profile, decisions)
 	return nil
 }
+
+func episodeTag(showTMDBID, season, episode int) string {
+	return fmt.Sprintf("tv-%d-s%02de%02d", showTMDBID, season, episode)
+}
