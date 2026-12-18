@@ -175,3 +175,32 @@ func TestListShows(t *testing.T) {
 		t.Errorf("fields not round-tripped: %+v", got)
 	}
 }
+
+func TestEpisodeFilesForeignKey(t *testing.T) {
+	lib := openTestLibrary(t)
+	pilot := Episode{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", AirDate: "2008-01-20", Monitored: true}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, []Episode{pilot}); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+	insertFile := `INSERT INTO episode_files
+		(show_tmdb_id, season_number, episode_number, path, quality, size_bytes, imported_at)
+		VALUES (1396, ?, ?, '/tv/file.mkv', 'HDTV-720p', 1000, ?)`
+
+	_, err := lib.database.Exec(insertFile, 1, 2, time.Now().UTC())
+	if err == nil {
+		t.Fatal("inserting a file for S01E02, which isn't in the episodes table, succeeded; want a foreign key error")
+	}
+
+	_, err = lib.database.Exec(insertFile, 1, 1, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("inserting a file for S01E01: %v", err)
+	}
+
+	_, err = lib.database.Exec(`DELETE FROM shows WHERE tmdb_id = 1396`)
+	if err != nil {
+		t.Fatalf("deleting show: %v", err)
+	}
+	if got := countRows(t, lib, "SELECT COUNT(*) FROM episode_files"); got != 0 {
+		t.Errorf("episode_files = %d after deleting the show, want 0 (cascade show -> episodes -> files)", got)
+	}
+}

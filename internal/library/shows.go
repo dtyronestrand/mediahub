@@ -136,3 +136,27 @@ func (l *Library) EpisodesFor(showTMDBID int) ([]Episode, error) {
 	}
 	return episodes, nil
 }
+
+const createEpisodeFilesTable = `
+CREATE TABLE IF NOT EXISTS episode_files (
+show_tmdb_id INTEGER NOT NULL,
+season_number INTEGER NOT NULL,
+episode_number INTEGER NOT NULL,
+path TEXT NOT NULL,
+quality TEXT NOT NULL,
+size_bytes INTEGER NOT NULL,
+imported_at DATETIME NOT NULL,
+PRIMARY KEY (show_tmdb_id, season_number, episode_number),
+FOREIGN KEY (show_tmdb_id, season_number, episode_number) REFERENCES episodes(show_tmdb_id, season_number, episode_number) ON DELETE CASCADE
+)
+`
+
+type EpisodeFile struct {
+	ShowTMDBID    int
+	SeasonNumber  int
+	EpisodeNumber int
+	Path          string
+	Quality       string
+	SizeBytes     int64
+	ImportedAt    time.Time
+}
