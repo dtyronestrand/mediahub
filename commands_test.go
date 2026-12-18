@@ -684,6 +684,54 @@ func TestCmdDownloads(t *testing.T) {
 		}
 	})
 
+	t.Run("includes episode downloads after movies", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if _, err := lib.AddDownload(library.Download{
+			TMDBID:       603,
+			ReleaseTitle: "The.Matrix.1999.1080p.BluRay.x264-SPARKS",
+			GUID:         "guid-matrix",
+			Quality:      "Bluray-1080p",
+			SizeBytes:    8_000_000_000,
+		}); err != nil {
+			t.Fatalf("AddDownload() error = %v", err)
+		}
+		episodes := []library.Episode{
+			{SeasonNumber: 5, EpisodeNumber: 1, Title: "Live Free or Die", Monitored: true},
+			{SeasonNumber: 5, EpisodeNumber: 2, Title: "Madrigal", Monitored: true},
+		}
+		if err := lib.AddShow(library.Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, episodes); err != nil {
+			t.Fatalf("AddShow() error = %v", err)
+		}
+		for _, download := range []library.EpisodeDownload{
+			{ShowTMDBID: 1396, SeasonNumber: 5, EpisodeNumber: 2, ReleaseTitle: "Breaking Bad S05E02 720p HDTV x264-ORENJI", GUID: "guid-e02", Quality: "HDTV-720p", SizeBytes: 1_200_000_000, GrabbedAt: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)},
+			{ShowTMDBID: 1396, SeasonNumber: 5, EpisodeNumber: 1, ReleaseTitle: "Breaking Bad S05E01 720p HDTV x264-ORENJI", GUID: "guid-e01", Quality: "HDTV-720p", SizeBytes: 1_200_000_000, GrabbedAt: time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)},
+		} {
+			if _, err := lib.AddEpisodeDownload(download); err != nil {
+				t.Fatalf("AddEpisodeDownload() error = %v", err)
+			}
+		}
+
+		lister := &stubTorrentLister{
+			torrents: []qbittorrent.Torrent{
+				{Hash: "bbb222", Name: "Matrix", Progress: 1, State: "uploading", Tags: "tmdb-603"},
+				{Hash: "ccc333", Name: "BB S05E02", Progress: 0.5, State: "downloading", Tags: "tv-1396-s05e02"},
+			},
+		}
+		var out bytes.Buffer
+		if err := cmdDownloads(&out, lib, lister); err != nil {
+			t.Fatalf("cmdDownloads() error = %v", err)
+		}
+
+		want := "The.Matrix.1999.1080p.BluRay.x264-SPARKS | Bluray-1080p | 100% | uploading\n" +
+			"Breaking Bad S05E02 720p HDTV x264-ORENJI | HDTV-720p | 50% | downloading\n" +
+			"Breaking Bad S05E01 720p HDTV x264-ORENJI | HDTV-720p | not found in qBittorrent\n"
+		if got := out.String(); got != want {
+			t.Errorf("cmdDownloads() output =\n%s\nwant\n%s", got, want)
+		}
+		if lister.loginCalls != 1 {
+			t.Errorf("lister.Login calls = %d, want 1", lister.loginCalls)
+		}
+	})
 	t.Run("listing fails", func(t *testing.T) {
 		lib := openTestLibrary(t)
 		if _, err := lib.AddDownload(library.Download{

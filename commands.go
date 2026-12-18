@@ -127,35 +127,39 @@ func cmdDownloads(out io.Writer, lib *library.Library, lister torrentLister) err
 	if err != nil {
 		return fmt.Errorf("getting active downloads from library: %w", err)
 	}
-	if len(downloads) == 0 {
+	episodeDownloads, err := lib.ActiveEpisodeDownloads()
+	if err != nil {
+		return fmt.Errorf("getting active episode downloads from library: %w", err)
+	}
+	if len(downloads) == 0 && len(episodeDownloads) == 0 {
 		fmt.Fprintln(out, "No active downloads in library.")
 		return nil
 	}
 	if err := lister.Login(); err != nil {
 		return fmt.Errorf("logging into qBittorrent: %w", err)
 	}
-
 	torrents, err := lister.Torrents(downloadCategory)
 	if err != nil {
 		return fmt.Errorf("getting torrents from qBittorrent: %w", err)
 	}
 	for _, download := range downloads {
 		torrent, found := findTorrentByTag(torrents, movieTag(download.TMDBID))
-		if !found {
-			fmt.Fprintf(out, "%s | %s | not found in qBittorrent\n",
-				download.ReleaseTitle,
-				download.Quality,
-			)
-			continue
-		}
-		fmt.Fprintf(out, "%s | %s | %.0f%% | %s\n",
-			download.ReleaseTitle,
-			download.Quality,
-			torrent.Progress*100,
-			torrent.State,
-		)
+		printDownloadLine(out, download.ReleaseTitle, download.Quality, torrent, found)
+	}
+	for _, download := range episodeDownloads {
+		tag := episodeTag(download.ShowTMDBID, download.SeasonNumber, download.EpisodeNumber)
+		torrent, found := findTorrentByTag(torrents, tag)
+		printDownloadLine(out, download.ReleaseTitle, download.Quality, torrent, found)
 	}
 	return nil
+}
+
+func printDownloadLine(out io.Writer, releaseTitle string, quality string, torrent qbittorrent.Torrent, found bool) {
+	if !found {
+		fmt.Fprintf(out, "%s | %s | not found in qBittorrent\n", releaseTitle, quality)
+		return
+	}
+	fmt.Fprintf(out, "%s | %s | %.0f%% | %s\n", releaseTitle, quality, torrent.Progress*100, torrent.State)
 }
 
 // Consider a helper function to share get, search, and evaluate logic between cmdGrab and cmdReleases to reduce code duplication.
