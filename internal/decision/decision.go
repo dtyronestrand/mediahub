@@ -75,6 +75,7 @@ func NewCandidates(results []indexer.SearchResult) []Candidate {
 	}
 	return candidates
 }
+
 func (decision Decision) Accepted() bool {
 	return len(decision.Rejections) == 0
 }
