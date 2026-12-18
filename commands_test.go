@@ -395,6 +395,10 @@ type stubReleaseSearcher struct {
 	lastQuery string
 }
 
+func (s *stubReleaseSearcher) SearchTV(query string) ([]indexer.SearchResult, error) {
+	return s.Search(query)
+}
+
 func (s *stubReleaseSearcher) Search(query string) ([]indexer.SearchResult, error) {
 	s.calls++
 	s.lastQuery = query

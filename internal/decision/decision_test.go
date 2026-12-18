@@ -47,6 +47,16 @@ func TestNormalize(t *testing.T) {
 			input: "blade_runner_2049",
 			want:  "bladerunner2049",
 		},
+		{
+			name:  "ampersand replaced with 'and'",
+			input: "Law & Order: Special Victims Unit",
+			want:  "lawandorderspecialvictimsunit",
+		},
+		{
+			name:  "ampersand with no spaces",
+			input: "Tom&Jerry",
+			want:  "tomandjerry",
+		},
 	}
 
 	for _, tt := range tests {

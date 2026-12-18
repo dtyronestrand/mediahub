@@ -172,6 +172,7 @@ func humanSize(bytes int64) string {
 }
 
 func normalize(title string) string {
+	title = strings.ReplaceAll(title, "&", " and ")
 	return strings.Map(func(character rune) rune {
 		if unicode.IsLetter(character) || unicode.IsDigit(character) {
 			return unicode.ToLower(character)

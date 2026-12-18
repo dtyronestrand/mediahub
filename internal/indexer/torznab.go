@@ -144,11 +144,24 @@ func NewClient(baseURL string, apiKey string) *Client {
 	}
 }
 
+const (
+	categoryMovies = "2000"
+	categoryTV     = "5000"
+)
+
 func (c *Client) Search(query string) ([]SearchResult, error) {
+	return c.search(query, categoryMovies)
+}
+
+func (c *Client) SearchTV(query string) ([]SearchResult, error) {
+	return c.search(query, categoryTV)
+}
+
+func (c *Client) search(query string, category string) ([]SearchResult, error) {
 	queryParams := url.Values{}
 	queryParams.Set("t", "search")
 	queryParams.Set("q", query)
-	queryParams.Set("cat", "2000")
+	queryParams.Set("cat", category)
 	queryParams.Set("apikey", c.apiKey)
 
 	var encodedParams string = queryParams.Encode()

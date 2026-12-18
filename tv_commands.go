@@ -7,12 +7,17 @@ import (
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/decision"
+	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/quality"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
 const specialsSeason = 0
+
+type episodeSearcher interface {
+	SearchTV(query string) ([]indexer.SearchResult, error)
+}
 
 type showFetcher interface {
 	GetShowWithEpisodes(showID int) (tmdb.Show, []tmdb.Episode, error)
@@ -90,7 +95,7 @@ func cmdListShows(out io.Writer, lib *library.Library) error {
 	return nil
 }
 
-func cmdEpisodeReleases(out io.Writer, lib *library.Library, seracher releaseSearcher, showTMDBID, season, episode int) error {
+func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSearcher, showTMDBID, season, episode int) error {
 	show, err := lib.GetShow(showTMDBID)
 	if err != nil {
 		if errors.Is(err, library.ErrShowNotFound) {
@@ -99,7 +104,7 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, seracher releaseSea
 		return fmt.Errorf("getting show from library: %w", err)
 	}
 	query := show.EpisodeSearchQuery(season, episode)
-	results, err := seracher.Search(query)
+	results, err := searcher.SearchTV(query)
 	if err != nil {
 		return fmt.Errorf("searching for releases: %w", err)
 	}

@@ -34,6 +34,9 @@ func run() error {
 	var showDownloads bool
 	var addShow int
 	var listShows bool
+	var episodeReleases int
+	var season int
+	var episode int
 
 	flag.IntVar(&releases, "releases", 0, "TMDB ID of a movie to fetch releases for")
 	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
@@ -51,6 +54,10 @@ func run() error {
 	flag.BoolVar(&showDownloads, "downloads", false, "Show in-progress downloads and their progress in qbittorrent")
 	flag.IntVar(&addShow, "add-show", 0, "Add a show to the library by TMDB ID")
 	flag.BoolVar(&listShows, "list-shows", false, "List all shows in the library")
+	flag.IntVar(&episodeReleases, "episode-releases", 0, "TMDB ID of a show to fetch episode releases for")
+	flag.IntVar(&season, "season", 1, "Season number (0 for specials)")
+	flag.IntVar(&episode, "episode", 0, "Episode number")
+
 	flag.Parse()
 
 	if parseName != "" {
@@ -94,6 +101,15 @@ func run() error {
 			return fmt.Errorf("creating download client: %w", err)
 		}
 		return cmdGrab(os.Stdout, lib, searcher, downloader, grab)
+	case episodeReleases != 0:
+		if season < 0 || episode < 1 {
+			return errors.New("-episode-releases needs -season (0 or more) and -episode (1 or more)")
+		}
+		searcher, err := newIndexerClient()
+		if err != nil {
+			return fmt.Errorf("creating indexer client: %w", err)
+		}
+		return cmdEpisodeReleases(os.Stdout, lib, searcher, episodeReleases, season, episode)
 	case releases != 0:
 		searcher, err := newIndexerClient()
 		if err != nil {
