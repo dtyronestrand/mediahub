@@ -160,3 +160,23 @@ type EpisodeFile struct {
 	SizeBytes     int64
 	ImportedAt    time.Time
 }
+
+func (l *Library) SaveEpisodeFile(file EpisodeFile) error {
+	if file.ImportedAt.IsZero() {
+		file.ImportedAt = time.Now()
+	}
+
+	_, err := l.database.Exec(
+		`INSERT INTO episode_files (show_tmdb_id, season_number, episode_number, path, quality, size_bytes, imported_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(show_tmdb_id, season_number, episode_number) DO UPDATE SET
+			path = excluded.path,
+			quality = excluded.quality,
+			size_bytes = excluded.size_bytes,
+			imported_at = excluded.imported_at`,
+		file.ShowTMDBID, file.SeasonNumber, file.EpisodeNumber, file.Path, file.Quality, file.SizeBytes, file.ImportedAt)
+	if err != nil {
+		return fmt.Errorf("saving episode file for S%02dE%02d of show %d: %w", file.SeasonNumber, file.EpisodeNumber, file.ShowTMDBID, err)
+	}
+	return nil
+}

@@ -204,3 +204,41 @@ func TestEpisodeFilesForeignKey(t *testing.T) {
 		t.Errorf("episode_files = %d after deleting the show, want 0 (cascade show -> episodes -> files)", got)
 	}
 }
+
+func TestSaveEpisodeFile(t *testing.T) {
+	lib := openTestLibrary(t)
+	pilot := Episode{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", AirDate: "2008-01-20", Monitored: true}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, []Episode{pilot}); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+
+	first := EpisodeFile{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, Path: "/tv/old.mkv", Quality: "HDTV-720p", SizeBytes: 700}
+	if err := lib.SaveEpisodeFile(first); err != nil {
+		t.Fatalf("first SaveEpisodeFile() error = %v", err)
+	}
+	better := EpisodeFile{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, Path: "/tv/new.mkv", Quality: "Bluray-1080p", SizeBytes: 2000}
+	if err := lib.SaveEpisodeFile(better); err != nil {
+		t.Fatalf("second SaveEpisodeFile() error = %v", err)
+	}
+
+	if got := countRows(t, lib, "SELECT COUNT(*) FROM episode_files"); got != 1 {
+		t.Errorf("episode_files = %d, want 1 (the second save replaces the first)", got)
+	}
+	var path, quality string
+	var sizeBytes int64
+	err := lib.database.QueryRow(
+		`SELECT path, quality, size_bytes FROM episode_files
+		WHERE show_tmdb_id = 1396 AND season_number = 1 AND episode_number = 1`,
+	).Scan(&path, &quality, &sizeBytes)
+	if err != nil {
+		t.Fatalf("reading episode file: %v", err)
+	}
+	if path != "/tv/new.mkv" || quality != "Bluray-1080p" || sizeBytes != 2000 {
+		t.Errorf("file = %s %s %d, want /tv/new.mkv Bluray-1080p 2000", path, quality, sizeBytes)
+	}
+
+	missing := EpisodeFile{ShowTMDBID: 1396, SeasonNumber: 9, EpisodeNumber: 9, Path: "/tv/x.mkv", Quality: "HDTV-720p", SizeBytes: 1}
+	if err := lib.SaveEpisodeFile(missing); err == nil {
+		t.Error("SaveEpisodeFile() for an episode not in the library succeeded, want a foreign key error")
+	}
+}
