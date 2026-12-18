@@ -11,12 +11,13 @@ import (
 )
 
 var (
-	ErrMovieNotFound      = errors.New("movie not found")
-	ErrAlreadyExists      = errors.New("movie already exists")
-	ErrAlreadyDownloading = errors.New("movie is already downloading")
-	ErrDownloadNotFound   = errors.New("download not found")
-	ErrShowAlreadyExists  = errors.New("show already exists")
-	ErrShowNotFound       = errors.New("show not found")
+	ErrMovieNotFound             = errors.New("movie not found")
+	ErrAlreadyExists             = errors.New("movie already exists")
+	ErrAlreadyDownloading        = errors.New("movie is already downloading")
+	ErrDownloadNotFound          = errors.New("download not found")
+	ErrShowAlreadyExists         = errors.New("show already exists")
+	ErrShowNotFound              = errors.New("show not found")
+	ErrEpisodeAlreadyDownloading = errors.New("episode is already downloading")
 )
 
 type Library struct {
