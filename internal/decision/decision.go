@@ -39,10 +39,29 @@ func DefaultLimits() Limits {
 		MinimumSeeders:   3,
 	}
 }
+
+func DefaultEpisodeLimits() Limits {
+	return Limits{
+		MinimumSizeBytes: 100 * 1024 * 1024,
+		MaximumSizeBytes: 5 * 1024 * 1024 * 1024,
+		MinimumSeeders:   3,
+	}
+}
+
 func MovieRules(movie library.Movie, profile quality.Profile, limits Limits) []Rule {
 	return []Rule{
 		MatchesTitle(movie.Title),
 		MatchesYear(movie.Year),
+		QualityAllowed(profile),
+		MinimumSeeders(limits.MinimumSeeders),
+		SizeWithin(limits.MinimumSizeBytes, limits.MaximumSizeBytes),
+	}
+}
+
+func EpisodeRules(show library.Show, season, episode int, profile quality.Profile, limits Limits) []Rule {
+	return []Rule{
+		MatchesTitle(show.Title),
+		MatchesEpisode(season, episode),
 		QualityAllowed(profile),
 		MinimumSeeders(limits.MinimumSeeders),
 		SizeWithin(limits.MinimumSizeBytes, limits.MaximumSizeBytes),

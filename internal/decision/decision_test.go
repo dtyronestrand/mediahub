@@ -911,3 +911,70 @@ func TestMatchesEpisode(t *testing.T) {
 		})
 	}
 }
+
+func TestEpisodeRules(t *testing.T) {
+	const (
+		mib = int64(1 << 20)
+		gib = int64(1 << 30)
+	)
+
+	show := library.Show{
+		TMDBID:    1396,
+		Title:     "Breaking Bad",
+		Year:      2008,
+		Monitored: true,
+	}
+	profile := quality.DefaultProfile()
+	limits := DefaultEpisodeLimits()
+	rules := EpisodeRules(show, 1, 2, profile, limits)
+
+	t.Run("candidate passing every rule gets no rejections", func(t *testing.T) {
+		candidates := NewCandidates([]indexer.SearchResult{
+			{
+				Title:     "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP",
+				Seeders:   50,
+				SizeBytes: 900 * mib,
+			},
+		})
+
+		decisions := Evaluate(candidates, rules)
+		if len(decisions) != 1 {
+			t.Fatalf("Evaluate returned %d decisions, want 1", len(decisions))
+		}
+		if !decisions[0].Accepted() {
+			t.Errorf("decision rejected with %v, want no rejections", decisions[0].Rejections)
+		}
+	})
+
+	t.Run("candidate breaking every rule gets 5 rejections", func(t *testing.T) {
+		candidates := NewCandidates([]indexer.SearchResult{
+			{
+				Title:     "Better.Call.Saul.S02E05.2160p.BluRay.x265-GRP",
+				Seeders:   1,
+				SizeBytes: 8 * gib,
+			},
+		})
+
+		decisions := Evaluate(candidates, rules)
+		if len(decisions) != 1 {
+			t.Fatalf("Evaluate returned %d decisions, want 1", len(decisions))
+		}
+
+		wantSubstrs := []string{
+			"title mismatch",
+			"season mismatch: 2 != 1",
+			"quality Bluray-2160p is not allowed by profile HD-1080p",
+			"seeders 1 below minimum 3",
+			"above maximum 5.0 GB",
+		}
+		got := decisions[0].Rejections
+		if len(got) != len(wantSubstrs) {
+			t.Fatalf("got %d rejections %v, want %d", len(got), got, len(wantSubstrs))
+		}
+		for i, want := range wantSubstrs {
+			if !strings.Contains(got[i], want) {
+				t.Errorf("rejection[%d] = %q, want substring %q", i, got[i], want)
+			}
+		}
+	})
+}
