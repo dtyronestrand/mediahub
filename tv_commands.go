@@ -6,7 +6,9 @@ import (
 	"io"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/decision"
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/quality"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
@@ -85,5 +87,31 @@ func cmdListShows(out io.Writer, lib *library.Library) error {
 			fmt.Fprintf(out, "  %s: %d/%d on disk\n", seasonLabel(season.SeasonNumber), season.OnDisk, season.EpisodeCount)
 		}
 	}
+	return nil
+}
+
+func cmdEpisodeReleases(out io.Writer, lib *library.Library, seracher releaseSearcher, showTMDBID, season, episode int) error {
+	show, err := lib.GetShow(showTMDBID)
+	if err != nil {
+		if errors.Is(err, library.ErrShowNotFound) {
+			return fmt.Errorf("show %d not in library", showTMDBID)
+		}
+		return fmt.Errorf("getting show from library: %w", err)
+	}
+	query := show.EpisodeSearchQuery(season, episode)
+	results, err := seracher.Search(query)
+	if err != nil {
+		return fmt.Errorf("searching for releases: %w", err)
+	}
+	if len(results) == 0 {
+		fmt.Fprintf(out, "No releases found for %s.\n", query)
+		return nil
+	}
+	candidate := decision.NewCandidates(results)
+	profile := quality.DefaultProfile()
+	rules := decision.EpisodeRules(show, season, episode, profile, decision.DefaultEpisodeLimits())
+
+	decisions := decision.Evaluate(candidate, rules)
+	printReleaseDecisions(out, query, profile, decisions)
 	return nil
 }

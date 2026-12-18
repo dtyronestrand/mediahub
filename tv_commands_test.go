@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
@@ -141,6 +142,77 @@ func TestCmdListShows(t *testing.T) {
 			"  Season 1: 1/2 on disk\n"
 		if out.String() != want {
 			t.Errorf("output =\n%s\nwant\n%s", out.String(), want)
+		}
+	})
+}
+
+func TestCmdEpisodeReleases(t *testing.T) {
+	const mib = int64(1 << 20)
+
+	t.Run("prints decisions for the requested episode", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.AddShow(library.Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008}, nil); err != nil {
+			t.Fatalf("AddShow() error = %v", err)
+		}
+		searcher := &stubReleaseSearcher{
+			results: []indexer.SearchResult{
+				{Title: "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP", SizeBytes: 900 * mib, Seeders: 40},
+				{Title: "Breaking.Bad.S01E03.1080p.BluRay.x264-GRP", SizeBytes: 900 * mib, Seeders: 40},
+			},
+		}
+
+		var out strings.Builder
+		if err := cmdEpisodeReleases(&out, lib, searcher, 1396, 1, 2); err != nil {
+			t.Fatalf("cmdEpisodeReleases() error = %v", err)
+		}
+
+		if searcher.lastQuery != "Breaking Bad S01E02" {
+			t.Errorf("search query = %q, want %q", searcher.lastQuery, "Breaking Bad S01E02")
+		}
+		want := "" +
+			"Releases for Breaking Bad S01E02 [profile: HD-1080p]: 2 found, 1 accepted, 1 rejected\n" +
+			"\n" +
+			"Accepted:\n" +
+			"1. Breaking.Bad.S01E02.1080p.BluRay.x264-GRP | Bluray-1080p | 900.0 MB | 40 seeders\n" +
+			"\n" +
+			"Rejected:\n" +
+			"- Breaking.Bad.S01E03.1080p.BluRay.x264-GRP | Bluray-1080p | 900.0 MB | 40 seeders\n" +
+			"  - episode mismatch: 3 != 2\n" +
+			"\n" +
+			"Best: Breaking.Bad.S01E02.1080p.BluRay.x264-GRP | Bluray-1080p | 900.0 MB | 40 seeders\n"
+		if out.String() != want {
+			t.Errorf("output =\n%s\nwant\n%s", out.String(), want)
+		}
+	})
+
+	t.Run("no results", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.AddShow(library.Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008}, nil); err != nil {
+			t.Fatalf("AddShow() error = %v", err)
+		}
+		searcher := &stubReleaseSearcher{}
+
+		var out strings.Builder
+		if err := cmdEpisodeReleases(&out, lib, searcher, 1396, 1, 2); err != nil {
+			t.Fatalf("cmdEpisodeReleases() error = %v", err)
+		}
+		want := "No releases found for Breaking Bad S01E02.\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("show not in library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		searcher := &stubReleaseSearcher{}
+
+		var out strings.Builder
+		err := cmdEpisodeReleases(&out, lib, searcher, 99999, 1, 2)
+		if err == nil || err.Error() != "show 99999 not in library" {
+			t.Errorf("error = %v, want %q", err, "show 99999 not in library")
+		}
+		if searcher.calls != 0 {
+			t.Errorf("searcher.Search calls = %d, want 0", searcher.calls)
 		}
 	})
 }
