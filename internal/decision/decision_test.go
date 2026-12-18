@@ -838,3 +838,76 @@ func TestMovieRules(t *testing.T) {
 		}
 	})
 }
+
+func TestMatchesEpisode(t *testing.T) {
+	tests := []struct {
+		name         string
+		season       int
+		episode      int
+		releaseTitle string
+		wantAccepted bool
+		wantReason   string
+	}{
+		{
+			name:         "matching episode accepted",
+			season:       1,
+			episode:      2,
+			releaseTitle: "Breaking.Bad.S01E02.720p.HDTV.x264-GRP",
+			wantAccepted: true,
+		},
+		{
+			name:         "wrong episode rejected",
+			season:       1,
+			episode:      2,
+			releaseTitle: "Breaking.Bad.S01E03.720p.HDTV.x264-GRP",
+			wantAccepted: false,
+			wantReason:   "episode mismatch: 3 != 2",
+		},
+		{
+			name:         "wrong season rejected",
+			season:       1,
+			episode:      2,
+			releaseTitle: "Breaking.Bad.S02E02.720p.HDTV.x264-GRP",
+			wantAccepted: false,
+			wantReason:   "season mismatch: 2 != 1",
+		},
+		{
+			name:         "season pack rejected",
+			season:       1,
+			episode:      2,
+			releaseTitle: "Breaking.Bad.S01.1080p.BluRay.x264-GRP",
+			wantAccepted: false,
+			wantReason:   "season pack, not a single episode",
+		},
+		{
+			name:         "movie release rejected",
+			season:       1,
+			episode:      2,
+			releaseTitle: "Breaking.Bad.2019.1080p.BluRay.x264-GRP",
+			wantAccepted: false,
+			wantReason:   "release name has no season or episode",
+		},
+		{
+			name:         "specials episode accepted",
+			season:       0,
+			episode:      1,
+			releaseTitle: "Doctor.Who.S00E01.720p.HDTV.x264-GRP",
+			wantAccepted: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rule := MatchesEpisode(tt.season, tt.episode)
+			candidate := NewCandidate(indexer.SearchResult{Title: tt.releaseTitle})
+			reason := rule(candidate)
+
+			if tt.wantAccepted && reason != "" {
+				t.Fatalf("MatchesEpisode(%d, %d)(%q) rejected with %q, want accepted", tt.season, tt.episode, tt.releaseTitle, reason)
+			}
+			if !tt.wantAccepted && reason != tt.wantReason {
+				t.Errorf("MatchesEpisode(%d, %d)(%q) = %q, want %q", tt.season, tt.episode, tt.releaseTitle, reason, tt.wantReason)
+			}
+		})
+	}
+}

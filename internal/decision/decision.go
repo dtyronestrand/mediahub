@@ -190,3 +190,22 @@ func Best(decisions []Decision) (Decision, bool) {
 	}
 	return ranked[0], true
 }
+
+func MatchesEpisode(season, episode int) Rule {
+	return func(candidate Candidate) string {
+		release := candidate.Release
+		if !release.IsTV {
+			return "release name has no season or episode"
+		}
+		if release.Season != season {
+			return fmt.Sprintf("season mismatch: %d != %d", release.Season, season)
+		}
+		if release.Episode == 0 {
+			return "season pack, not a single episode"
+		}
+		if release.Episode != episode {
+			return fmt.Sprintf("episode mismatch: %d != %d", release.Episode, episode)
+		}
+		return ""
+	}
+}

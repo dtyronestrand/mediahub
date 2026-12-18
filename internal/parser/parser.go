@@ -96,6 +96,7 @@ func ParseRelease(name string) Release {
 			meta = name[end:]
 		}
 	}
+
 	source, sourceEnd := findSource(meta)
 	rel.Source = source
 	rel.Codec = findCodec(meta)
