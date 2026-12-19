@@ -100,6 +100,7 @@ func NewServer(movieLibrary *library.Library, fetcher movieFetcher, searcher rel
 	s.mux.HandleFunc("GET /api/search", s.handleSearchMovies)
 	s.mux.HandleFunc("GET /api/movies/{tmdbId}/releases", s.handleSearchReleases)
 	s.mux.HandleFunc("GET /api/downloads", s.handleListDownloads)
+	s.mux.HandleFunc("GET /api/shows", s.handleListShows)
 	return s
 }
 
