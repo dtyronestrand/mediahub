@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -15,6 +16,12 @@ type Show struct {
 	Name         string          `json:"name"`
 	FirstAirDate string          `json:"first_air_date"`
 	Seasons      []SeasonSummary `json:"seasons"`
+}
+
+type ShowSearchResponse struct {
+	Page         int    `json:"page"`
+	TotalResults int    `json:"total_results"`
+	Results      []Show `json:"results"`
 }
 
 type SeasonSummary struct {
@@ -34,6 +41,35 @@ type Episode struct {
 	AirDate       string `json:"air_date"`
 }
 
+func (c *Client) SearchShows(searchTerm string) ([]Show, error) {
+	queryParams := url.Values{}
+	queryParams.Set("query", searchTerm)
+	searchURL := c.baseURL + "/search/tv?" + queryParams.Encode()
+
+	request, err := http.NewRequest(http.MethodGet, searchURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("building search request failed: %w", err)
+	}
+	request.Header.Set("Authorization", "Bearer "+c.apiKey)
+	request.Header.Set("Accept", "application/json")
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("sending search request failed: %w", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("search request failed with status: %s", response.Status)
+	}
+
+	var searchResponse ShowSearchResponse
+	if err := json.NewDecoder(response.Body).Decode(&searchResponse); err != nil {
+		return nil, fmt.Errorf("decoding search response: %w", err)
+	}
+
+	return searchResponse.Results, nil
+}
 func (c *Client) GetSeason(showID int, seasonNumber int) (Season, error) {
 	seasonURL := fmt.Sprintf("%s/tv/%d/season/%d", c.baseURL, showID, seasonNumber)
 	request, err := http.NewRequest(http.MethodGet, seasonURL, nil)
