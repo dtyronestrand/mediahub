@@ -272,8 +272,9 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		})
 		log.Printf("checking downloads every %s, importing to %s", downloadCheckInterval, libraryFolder)
 
-		log.Printf("importing episodes to %s", showsFolder)
-
+		if showsFolderErr == nil {
+			log.Printf("importing episodes to %s", showsFolder)
+		}
 	}
 
 	routes := http.NewServeMux()
