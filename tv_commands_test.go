@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -359,6 +361,74 @@ func TestCmdGrabEpisode(t *testing.T) {
 		}
 		if _, found, _ := lib.ActiveEpisodeDownload(1396, 1, 2); found {
 			t.Error("a download was recorded, want none")
+		}
+	})
+}
+
+func TestSearchShow(t *testing.T) {
+	t.Run("sends the query and decodes results", func(t *testing.T) {
+		var gotPath, gotQuery, gotAuth string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotPath = r.URL.Path
+			gotQuery = r.URL.Query().Get("query")
+			gotAuth = r.Header.Get("Authorization")
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{
+				"page": 1,
+				"total_results": 2,
+				"results": [
+					{"id": 2734, "name": "Law & Order: Special Victims Unit", "first_air_date": "1999-09-20"},
+					{"id": 549, "name": "Law & Order", "first_air_date": "1990-09-13"}
+				]
+			}`))
+		}))
+		defer server.Close()
+
+		client := NewClient("test_token")
+		client.baseURL = server.URL
+
+		shows, err := client.SearchShows("Law & Order")
+		if err != nil {
+			t.Fatalf("SearchShows() error = %v", err)
+		}
+
+		if gotPath != "/search/tv" {
+			t.Errorf("path = %q, want /search/tv", gotPath)
+		}
+		if gotQuery != "Law & Order" {
+			t.Errorf("query = %q, want %q", gotQuery, "Law & Order")
+		}
+		if gotAuth != "Bearer test_token" {
+			t.Errorf("Authorization = %q, want %q", gotAuth, "Bearer test_token")
+		}
+
+		if len(shows) != 2 {
+			t.Fatalf("len(shows) = %d, want 2", len(shows))
+		}
+		if shows[0].ID != 2734 || shows[0].Name != "Law & Order: Special Victims Unit" || shows[0].Year() != 1999 {
+			t.Errorf("shows[0] = %+v (year %d), want ID 2734, Law & Order: Special Victims Unit (1999)", shows[0], shows[0].Year())
+		}
+		if shows[1].ID != 549 || shows[1].Year() != 1990 {
+			t.Errorf("shows[1] = %+v (year %d), want ID 549 (1990)", shows[1], shows[1].Year())
+		}
+	})
+
+	t.Run("error status", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"status_code": 7, "status_message": "Invalid API key"}`))
+		}))
+		defer server.Close()
+
+		client := NewClient("test_token")
+		client.baseURL = server.URL
+
+		shows, err := client.SearchShows("Breaking Bad")
+		if err == nil {
+			t.Fatal("SearchShows() error = nil, want an error")
+		}
+		if shows != nil {
+			t.Errorf("shows = %+v, want nil", shows)
 		}
 	})
 }
