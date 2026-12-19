@@ -92,3 +92,13 @@ func checkEpisodeDownloads(lib *library.Library, lister torrentLister, tvPath st
 	}
 	return completed, nil
 }
+
+func logEpisodeDownloadCheck(lib *library.Library, lister torrentLister, tvPath string) {
+	completed, err := checkEpisodeDownloads(lib, lister, tvPath)
+	for _, download := range completed {
+		log.Printf("download finished: %s", download.ReleaseTitle)
+	}
+	if err != nil {
+		log.Printf("checking episode downloads: %v", err)
+	}
+}

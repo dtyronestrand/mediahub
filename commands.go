@@ -260,10 +260,20 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 	case libraryFolderErr != nil:
 		log.Printf("download monitoring disabled: %v", libraryFolderErr)
 	default:
+		showsFolder, showsFolderErr := tvPath()
+		if showsFolderErr != nil {
+			log.Printf("episode importing disabled: %v", showsFolderErr)
+		}
 		go monitorDownloads(ctx, downloadCheckInterval, func() {
 			logDownloadCheck(lib, downloader, libraryFolder)
+			if showsFolderErr == nil {
+				logEpisodeDownloadCheck(lib, downloader, showsFolder)
+			}
 		})
 		log.Printf("checking downloads every %s, importing to %s", downloadCheckInterval, libraryFolder)
+
+		log.Printf("importing episodes to %s", showsFolder)
+
 	}
 
 	routes := http.NewServeMux()
