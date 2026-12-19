@@ -7,7 +7,25 @@ import (
 	"testing"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/qbittorrent"
 )
+
+func addTestEpisodeDownload(t *testing.T, lib *library.Library, season int, episode int, releaseTitle string) library.EpisodeDownload {
+	t.Helper()
+	added, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+		ShowTMDBID:    1396,
+		SeasonNumber:  season,
+		EpisodeNumber: episode,
+		ReleaseTitle:  releaseTitle,
+		GUID:          "guid-" + releaseTitle,
+		Quality:       "Bluray-1080p",
+		SizeBytes:     500,
+	})
+	if err != nil {
+		t.Fatalf("AddEpisodeDownload() error = %v", err)
+	}
+	return added
+}
 
 func TestImportEpisodeDownload(t *testing.T) {
 	t.Run("imports the episode into show and season folders", func(t *testing.T) {
@@ -69,6 +87,73 @@ func TestImportEpisodeDownload(t *testing.T) {
 		_, err := importEpisodeDownload(lib, download, t.TempDir(), t.TempDir())
 		if !errors.Is(err, library.ErrShowNotFound) {
 			t.Fatalf("importEpisodeDownload() error = %v, want ErrShowNotFound", err)
+		}
+	})
+}
+
+func TestCheckEpisodeDownloads(t *testing.T) {
+	t.Run("imports finished episodes, marks them completed, leaves unfinished ones", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		addTestEpisodeDownload(t, lib, 1, 1, "Breaking.Bad.S01E01.1080p.BluRay.x264-GRP")
+		addTestEpisodeDownload(t, lib, 1, 2, "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP")
+
+		pilotFile := filepath.Join(t.TempDir(), "Breaking.Bad.S01E01.1080p.BluRay.x264-GRP.mkv")
+		writeDownloadedFile(t, pilotFile, 500)
+		tvPath := t.TempDir()
+
+		lister := &stubTorrentLister{
+			torrents: []qbittorrent.Torrent{
+				{Name: "Breaking Bad S01E01", Progress: 1, State: "uploading", Tags: "tv-1396-s01e01", ContentPath: pilotFile},
+				{Name: "Breaking Bad S01E02", Progress: 0.5, State: "downloading", Tags: "tv-1396-s01e02"},
+			},
+		}
+
+		completed, err := checkEpisodeDownloads(lib, lister, tvPath)
+		if err != nil {
+			t.Fatalf("checkEpisodeDownloads() error = %v", err)
+		}
+		if len(completed) != 1 {
+			t.Fatalf("completed %d downloads, want 1: %+v", len(completed), completed)
+		}
+		if completed[0].EpisodeNumber != 1 {
+			t.Errorf("completed EpisodeNumber = %d, want 1", completed[0].EpisodeNumber)
+		}
+
+		importedFile := filepath.Join(tvPath, "Breaking Bad (2008)", "Season 01", "Breaking Bad - S01E01 - Bluray-1080p.mkv")
+		if _, err := os.Stat(importedFile); err != nil {
+			t.Errorf("expected imported file at %s: %v", importedFile, err)
+		}
+
+		_, pilotStillActive, err := lib.ActiveEpisodeDownload(1396, 1, 1)
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownload(1396, 1, 1) error = %v", err)
+		}
+		if pilotStillActive {
+			t.Errorf("S01E01 is still downloading in the library, want completed")
+		}
+
+		_, ep2StillActive, err := lib.ActiveEpisodeDownload(1396, 1, 2)
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownload(1396, 1, 2) error = %v", err)
+		}
+		if !ep2StillActive {
+			t.Errorf("S01E02 is no longer downloading in the library, want it unchanged")
+		}
+	})
+
+	t.Run("no active episode downloads does not log in", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		lister := &stubTorrentLister{}
+
+		completed, err := checkEpisodeDownloads(lib, lister, t.TempDir())
+		if err != nil {
+			t.Fatalf("checkEpisodeDownloads() error = %v", err)
+		}
+		if len(completed) != 0 {
+			t.Errorf("completed %d downloads, want 0", len(completed))
+		}
+		if lister.loginCalls != 0 {
+			t.Errorf("Login calls = %d, want 0", lister.loginCalls)
 		}
 	})
 }

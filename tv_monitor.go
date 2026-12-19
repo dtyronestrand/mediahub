@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -48,4 +49,46 @@ func importEpisodeDownload(lib *library.Library, download library.EpisodeDownloa
 	}
 	return destinationPath, nil
 
+}
+
+func checkEpisodeDownloads(lib *library.Library, lister torrentLister, tvPath string) ([]library.EpisodeDownload, error) {
+	downloads, err := lib.ActiveEpisodeDownloads()
+	if err != nil {
+		return nil, fmt.Errorf("getting active episode downloads from library: %w", err)
+	}
+	if len(downloads) == 0 {
+		return nil, nil
+	}
+	if err := lister.Login(); err != nil {
+		return nil, fmt.Errorf("logging into qBittorrent: %w", err)
+	}
+	torrents, err := lister.Torrents(downloadCategory)
+	if err != nil {
+		return nil, fmt.Errorf("getting torrents from qBittorrent: %w", err)
+	}
+
+	var completed []library.EpisodeDownload
+	for _, download := range downloads {
+		tag := episodeTag(download.ShowTMDBID, download.SeasonNumber, download.EpisodeNumber)
+		torrent, found := findTorrentByTag(torrents, tag)
+		if !found {
+			continue
+		}
+		if torrent.Progress < 1 {
+			continue
+		}
+		importedPath, err := importEpisodeDownload(lib, download, torrent.ContentPath, tvPath)
+		if err != nil {
+			log.Printf("importing %q: %v", download.ReleaseTitle, err)
+			continue
+		}
+		log.Printf("imported %s to %s", download.ReleaseTitle, importedPath)
+		err = lib.UpdateEpisodeDownloadStatus(download.ID, library.DownloadStatusCompleted)
+		if err != nil {
+			return completed, fmt.Errorf("marking %q completed: %w", download.ReleaseTitle, err)
+		}
+		download.Status = library.DownloadStatusCompleted
+		completed = append(completed, download)
+	}
+	return completed, nil
 }
