@@ -18,6 +18,9 @@ const specialsSeason = 0
 type episodeSearcher interface {
 	SearchTV(query string) ([]indexer.SearchResult, error)
 }
+type showSearcher interface {
+	SearchShows(searchTerm string) ([]tmdb.Show, error)
+}
 
 type showFetcher interface {
 	GetShowWithEpisodes(showID int) (tmdb.Show, []tmdb.Episode, error)
@@ -178,5 +181,25 @@ func cmdGrabEpisode(out io.Writer, lib *library.Library, searcher episodeSearche
 		return fmt.Errorf("recording episode download: %w", err)
 	}
 	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(best.Candidate))
+	return nil
+}
+
+func cmdSearchShow(out io.Writer, searcher showSearcher, query string) error {
+	shows, err := searcher.SearchShows(query)
+	if err != nil {
+		return fmt.Errorf("searching for shows: %w", err)
+	}
+	if len(shows) == 0 {
+		fmt.Fprintf(out, "No shows found for %q.\n", query)
+		return nil
+	}
+	for _, show := range shows {
+		year := show.Year()
+		if year == 0 {
+			fmt.Fprintf(out, "- %d %s\n", show.ID, show.Name)
+		} else {
+			fmt.Fprintf(out, "- %d %s (%d)\n", show.ID, show.Name, year)
+		}
+	}
 	return nil
 }

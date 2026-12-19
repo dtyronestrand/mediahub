@@ -38,6 +38,7 @@ func run() error {
 	var season int
 	var episode int
 	var grabEpisode int
+	var searchShow string
 
 	flag.IntVar(&releases, "releases", 0, "TMDB ID of a movie to fetch releases for")
 	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
@@ -59,6 +60,7 @@ func run() error {
 	flag.IntVar(&season, "season", -1, "Season number (0 for specials)")
 	flag.IntVar(&episode, "episode", 0, "Episode number")
 	flag.IntVar(&grabEpisode, "grab-episode", 0, "TMDB ID of a show to grab an episode for (use with -season and -episode)")
+	flag.StringVar(&searchShow, "search-show", "", "Search for a show title using TMDB API")
 	flag.Parse()
 
 	if parseName != "" {
@@ -88,6 +90,12 @@ func run() error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		return cmdServe(ctx, lib, addr)
+	case searchShow != "":
+		client, err := newTMDBClient()
+		if err != nil {
+			return err
+		}
+		return cmdSearchShow(os.Stdout, client, searchShow)
 	case searchMovie != "":
 		return cmdSearch(os.Stdout, searchMovie)
 	case identifyMovie != "":
