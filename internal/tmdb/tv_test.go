@@ -186,7 +186,7 @@ func TestGetShowWithEpisodesSeasonFails(t *testing.T) {
 	}
 }
 
-func TestSearchShows(t *testing.T) {
+func TestSearchShow(t *testing.T) {
 	t.Run("sends the query and decodes results", func(t *testing.T) {
 		var gotPath, gotQuery, gotAuth string
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
