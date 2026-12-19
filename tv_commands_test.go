@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -365,70 +363,66 @@ func TestCmdGrabEpisode(t *testing.T) {
 	})
 }
 
-func TestSearchShow(t *testing.T) {
-	t.Run("sends the query and decodes results", func(t *testing.T) {
-		var gotPath, gotQuery, gotAuth string
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			gotPath = r.URL.Path
-			gotQuery = r.URL.Query().Get("query")
-			gotAuth = r.Header.Get("Authorization")
-			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{
-				"page": 1,
-				"total_results": 2,
-				"results": [
-					{"id": 2734, "name": "Law & Order: Special Victims Unit", "first_air_date": "1999-09-20"},
-					{"id": 549, "name": "Law & Order", "first_air_date": "1990-09-13"}
-				]
-			}`))
-		}))
-		defer server.Close()
+type fakeShowSearcher struct {
+	shows     []tmdb.Show
+	err       error
+	lastQuery string
+}
 
-		client := NewClient("test_token")
-		client.baseURL = server.URL
+func (f *fakeShowSearcher) SearchShows(searchTerm string) ([]tmdb.Show, error) {
+	f.lastQuery = searchTerm
+	return f.shows, f.err
+}
 
-		shows, err := client.SearchShows("Law & Order")
-		if err != nil {
-			t.Fatalf("SearchShows() error = %v", err)
+func TestCmdSearchShow(t *testing.T) {
+	t.Run("prints matching shows", func(t *testing.T) {
+		searcher := &fakeShowSearcher{
+			shows: []tmdb.Show{
+				{ID: 2734, Name: "Law & Order: Special Victims Unit", FirstAirDate: "1999-09-20"},
+				{ID: 549, Name: "Law & Order", FirstAirDate: "1990-09-13"},
+				{ID: 99999, Name: "Untitled Pilot", FirstAirDate: ""},
+			},
 		}
 
-		if gotPath != "/search/tv" {
-			t.Errorf("path = %q, want /search/tv", gotPath)
+		var out strings.Builder
+		if err := cmdSearchShow(&out, searcher, "Law & Order"); err != nil {
+			t.Fatalf("cmdSearchShow() error = %v", err)
 		}
-		if gotQuery != "Law & Order" {
-			t.Errorf("query = %q, want %q", gotQuery, "Law & Order")
+		if searcher.lastQuery != "Law & Order" {
+			t.Errorf("query = %q, want %q", searcher.lastQuery, "Law & Order")
 		}
-		if gotAuth != "Bearer test_token" {
-			t.Errorf("Authorization = %q, want %q", gotAuth, "Bearer test_token")
-		}
-
-		if len(shows) != 2 {
-			t.Fatalf("len(shows) = %d, want 2", len(shows))
-		}
-		if shows[0].ID != 2734 || shows[0].Name != "Law & Order: Special Victims Unit" || shows[0].Year() != 1999 {
-			t.Errorf("shows[0] = %+v (year %d), want ID 2734, Law & Order: Special Victims Unit (1999)", shows[0], shows[0].Year())
-		}
-		if shows[1].ID != 549 || shows[1].Year() != 1990 {
-			t.Errorf("shows[1] = %+v (year %d), want ID 549 (1990)", shows[1], shows[1].Year())
+		want := "- 2734 Law & Order: Special Victims Unit (1999)\n" +
+			"- 549 Law & Order (1990)\n" +
+			"- 99999 Untitled Pilot\n"
+		if out.String() != want {
+			t.Errorf("output =\n%s\nwant\n%s", out.String(), want)
 		}
 	})
 
-	t.Run("error status", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"status_code": 7, "status_message": "Invalid API key"}`))
-		}))
-		defer server.Close()
+	t.Run("no results", func(t *testing.T) {
+		searcher := &fakeShowSearcher{}
 
-		client := NewClient("test_token")
-		client.baseURL = server.URL
-
-		shows, err := client.SearchShows("Breaking Bad")
-		if err == nil {
-			t.Fatal("SearchShows() error = nil, want an error")
+		var out strings.Builder
+		if err := cmdSearchShow(&out, searcher, "nonexistent"); err != nil {
+			t.Fatalf("cmdSearchShow() error = %v", err)
 		}
-		if shows != nil {
-			t.Errorf("shows = %+v, want nil", shows)
+		want := "No shows found for \"nonexistent\".\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("search fails", func(t *testing.T) {
+		searchErr := errors.New("API down")
+		searcher := &fakeShowSearcher{err: searchErr}
+
+		var out strings.Builder
+		err := cmdSearchShow(&out, searcher, "Breaking Bad")
+		if !errors.Is(err, searchErr) {
+			t.Errorf("cmdSearchShow() error = %v, want %v", err, searchErr)
+		}
+		if out.String() != "" {
+			t.Errorf("output = %q, want empty", out.String())
 		}
 	})
 }
