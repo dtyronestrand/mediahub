@@ -2,6 +2,7 @@ package library
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -344,4 +345,86 @@ func TestEpisodeDownloadsTable(t *testing.T) {
 			t.Errorf("episode_downloads = %d after deleting the show, want 0", got)
 		}
 	})
+}
+
+func TestEpisodesWithFilesFor(t *testing.T) {
+	lib := openTestLibrary(t)
+
+	breakingBadEpisodes := []Episode{
+		{SeasonNumber: 2, EpisodeNumber: 1, Title: "Seven Thirty-Seven", AirDate: "2009-03-08", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", AirDate: "2008-01-27", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", AirDate: "", Monitored: false},
+	}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, breakingBadEpisodes); err != nil {
+		t.Fatalf("AddShow(Breaking Bad) error = %v", err)
+	}
+
+	if err := lib.AddShow(Show{TMDBID: 60059, Title: "Better Call Saul", Year: 2015, Monitored: true}, []Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Uno", Monitored: true},
+	}); err != nil {
+		t.Fatalf("AddShow(Better Call Saul) error = %v", err)
+	}
+
+	importedAt := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	savedFile := EpisodeFile{
+		ShowTMDBID:    1396,
+		SeasonNumber:  1,
+		EpisodeNumber: 2,
+		ImportedAt:    importedAt,
+		Path:          "/tv/Breaking Bad (2008)/Season 01/Breaking Bad - S01E02 - Bluray-1080p.mkv",
+		Quality:       "Bluray-1080p",
+		SizeBytes:     500,
+	}
+	if err := lib.SaveEpisodeFile(savedFile); err != nil {
+		t.Fatalf("SaveEpisodeFile() error = %v", err)
+	}
+
+	got, err := lib.EpisodesWithFilesFor(1396)
+	if err != nil {
+		t.Fatalf("EpisodesWithFilesFor() error = %v", err)
+	}
+
+	var gotCodes []string
+	for _, entry := range got {
+		gotCodes = append(gotCodes, fmt.Sprintf("S%02dE%02d", entry.Episode.SeasonNumber, entry.Episode.EpisodeNumber))
+	}
+	wantCodes := []string{"S01E01", "S01E02", "S02E01"}
+	if !slices.Equal(gotCodes, wantCodes) {
+		t.Fatalf("episode codes = %v, want %v", gotCodes, wantCodes)
+	}
+
+	pilot := got[0]
+	if pilot.Episode.Title != "Pilot" {
+		t.Errorf("got[0].Episode.Title = %q, want %q", pilot.Episode.Title, "Pilot")
+	}
+	if pilot.Episode.AirDate != "" {
+		t.Errorf("got[0].Episode.AirDate = %q, want empty string", pilot.Episode.AirDate)
+	}
+	if pilot.Episode.Monitored {
+		t.Errorf("got[0].Episode.Monitored = true, want false")
+	}
+	if pilot.File != nil {
+		t.Errorf("got[0].File = %+v, want nil", pilot.File)
+	}
+
+	s01e02 := got[1]
+	if s01e02.File == nil {
+		t.Fatal("got[1].File = nil, want saved file")
+	}
+	if s01e02.File.Path != savedFile.Path {
+		t.Errorf("got[1].File.Path = %q, want %q", s01e02.File.Path, savedFile.Path)
+	}
+	if s01e02.File.Quality != savedFile.Quality {
+		t.Errorf("got[1].File.Quality = %q, want %q", s01e02.File.Quality, savedFile.Quality)
+	}
+	if s01e02.File.SizeBytes != savedFile.SizeBytes {
+		t.Errorf("got[1].File.SizeBytes = %d, want %d", s01e02.File.SizeBytes, savedFile.SizeBytes)
+	}
+	if !s01e02.File.ImportedAt.Equal(importedAt) {
+		t.Errorf("got[1].File.ImportedAt = %v, want %v", s01e02.File.ImportedAt, importedAt)
+	}
+
+	if got[2].File != nil {
+		t.Errorf("got[2].File = %+v, want nil", got[2].File)
+	}
 }

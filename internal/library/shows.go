@@ -240,3 +240,63 @@ ORDER BY e.season_number`, showTMDBID)
 func (s Show) EpisodeSearchQuery(season, episode int) string {
 	return fmt.Sprintf("%s S%02dE%02d", s.Title, season, episode)
 }
+
+type EpisodeWithFile struct {
+	Episode Episode
+	File    *EpisodeFile
+}
+
+func (l *Library) EpisodesWithFilesFor(showTMDBID int) ([]EpisodeWithFile, error) {
+	rows, err := l.database.Query(`SELECT
+	e.show_tmdb_id,
+	e.season_number,
+	e.episode_number,
+	e.title,
+	COALESCE(e.air_date, ''),
+	e.monitored,
+	ef.path,
+	ef.quality,
+	ef.size_bytes,
+	ef.imported_at
+	FROM episodes e 
+	LEFT JOIN episode_files ef 
+	ON ef.show_tmdb_id = e.show_tmdb_id
+	AND ef.season_number = e.season_number 
+	AND ef.episode_number = e.episode_number
+	WHERE e.show_tmdb_id = ?
+	ORDER BY e.season_number,
+	e.episode_number`, showTMDBID)
+	if err != nil {
+		return nil, fmt.Errorf("querying episodes with files for show %d: %w", showTMDBID, err)
+	}
+	defer rows.Close()
+
+	var episodes []EpisodeWithFile
+	for rows.Next() {
+		var path sql.NullString
+		var quality sql.NullString
+		var sizeBytes sql.NullInt64
+		var importedAt sql.NullTime
+		var episode Episode
+		if err := rows.Scan(&episode.ShowTMDBID, &episode.SeasonNumber, &episode.EpisodeNumber, &episode.Title, &episode.AirDate, &episode.Monitored, &path, &quality, &sizeBytes, &importedAt); err != nil {
+			return nil, fmt.Errorf("scanning episode with file row: %w", err)
+		}
+		entry := EpisodeWithFile{Episode: episode}
+		if path.Valid {
+			entry.File = &EpisodeFile{
+				ShowTMDBID:    episode.ShowTMDBID,
+				SeasonNumber:  episode.SeasonNumber,
+				EpisodeNumber: episode.EpisodeNumber,
+				Path:          path.String,
+				Quality:       quality.String,
+				SizeBytes:     sizeBytes.Int64,
+				ImportedAt:    importedAt.Time,
+			}
+		}
+		episodes = append(episodes, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing episodes with files for show %d: %w", showTMDBID, err)
+	}
+	return episodes, nil
+}
