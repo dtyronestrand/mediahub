@@ -2,10 +2,14 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
 type showResponse struct {
@@ -77,6 +81,62 @@ func (s *Server) handleSearchShows(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+
+type addShowRequest struct {
+	TMDBID int `json:"tmdbId"`
+}
+
+func (s *Server) handleAddShow(w http.ResponseWriter, r *http.Request) {
+	var body addShowRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, `request body must be JSON like {"tmdbId": 12345}`, http.StatusBadRequest)
+		return
+	}
+	if body.TMDBID <= 0 {
+		http.Error(w, "TMDB ID must be a positive number", http.StatusBadRequest)
+		return
+	}
+
+	tmdbShow, tmdbEpisodes, err := s.fetcher.GetShowWithEpisodes(body.TMDBID)
+	if errors.Is(err, tmdb.ErrShowNotFound) {
+		http.Error(w, "Show not found on TMDB", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("fetching show %d: %v", body.TMDBID, err)
+		http.Error(w, "Failed to fetch show", http.StatusBadGateway)
+		return
+	}
+
+	show := library.ShowFromTMDB(tmdbShow)
+
+	episodes := library.EpisodesFromTMDB(tmdbEpisodes)
+
+	err = s.movieLibrary.AddShow(show, episodes)
+	if errors.Is(err, library.ErrShowAlreadyExists) {
+		http.Error(w, "Show already exists in the library", http.StatusConflict)
+		return
+	}
+	if err != nil {
+		log.Printf("adding show %d: %v", body.TMDBID, err)
+		http.Error(w, "Failed to add show", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	showResponse := showResponse{
+		TMDBID:    show.TMDBID,
+		Title:     show.Title,
+		Year:      show.Year,
+		AddedOn:   show.AddedOn,
+		Monitored: show.Monitored,
+	}
+	if err := json.NewEncoder(w).Encode(showResponse); err != nil {
 		log.Printf("writing response: %v", err)
 	}
 }

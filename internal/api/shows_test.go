@@ -160,3 +160,108 @@ func TestSearchShows(t *testing.T) {
 		}
 	})
 }
+
+func TestAddShow(t *testing.T) {
+	newFetcher := func() *stubMovieFetcher {
+		return &stubMovieFetcher{
+			shows: map[int]tmdb.Show{
+				1396: {ID: 1396, Name: "Breaking Bad", FirstAirDate: "2008-01-20"},
+			},
+			episodes: map[int][]tmdb.Episode{
+				1396: {
+					{SeasonNumber: 0, EpisodeNumber: 1, Name: "Good Cop Bad Cop"},
+					{SeasonNumber: 1, EpisodeNumber: 1, Name: "Pilot"},
+					{SeasonNumber: 1, EpisodeNumber: 2, Name: "Cat's in the Bag..."},
+				},
+			},
+		}
+	}
+	postShow := func(server *Server, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/shows", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		return rec
+	}
+
+	t.Run("adds the show and its episodes", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		server := NewServer(lib, newFetcher(), nil)
+
+		rec := postShow(server, `{"tmdbId": 1396}`)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want %d (body: %q)", rec.Code, http.StatusCreated, rec.Body.String())
+		}
+
+		var got showResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if got.TMDBID != 1396 || got.Title != "Breaking Bad" || got.Year != 2008 || !got.Monitored {
+			t.Errorf("got = %+v, want Breaking Bad (1396, 2008, monitored=true)", got)
+		}
+
+		episodes, err := lib.EpisodesFor(1396)
+		if err != nil {
+			t.Fatalf("lib.EpisodesFor(1396) error = %v", err)
+		}
+		if len(episodes) != 3 {
+			t.Fatalf("got %d episodes, want 3", len(episodes))
+		}
+		if episodes[0].Monitored {
+			t.Errorf("episodes[0].Monitored = true, want false (season %d special)", episodes[0].SeasonNumber)
+		}
+	})
+
+	t.Run("show already in library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		server := NewServer(lib, newFetcher(), nil)
+
+		postShow(server, `{"tmdbId": 1396}`)
+		rec := postShow(server, `{"tmdbId": 1396}`)
+		if rec.Code != http.StatusConflict {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusConflict)
+		}
+	})
+
+	t.Run("show not in TMDB", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		server := NewServer(lib, newFetcher(), nil)
+
+		rec := postShow(server, `{"tmdbId": 99999}`)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("TMDB failure", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		fetcher := newFetcher()
+		fetcher.err = errors.New("connection refused")
+		server := NewServer(lib, fetcher, nil)
+
+		rec := postShow(server, `{"tmdbId": 1396}`)
+		if rec.Code != http.StatusBadGateway {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadGateway)
+		}
+		if strings.Contains(rec.Body.String(), "connection refused") {
+			t.Errorf("response body leaked internal error: %q", rec.Body.String())
+		}
+	})
+
+	t.Run("bad requests never reach TMDB", func(t *testing.T) {
+		for _, body := range []string{`{not json`, `{}`, `{"tmdbId": -5}`} {
+			lib := openTestLibrary(t)
+			fetcher := newFetcher()
+			server := NewServer(lib, fetcher, nil)
+
+			rec := postShow(server, body)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("body %s: status = %d, want %d", body, rec.Code, http.StatusBadRequest)
+			}
+			if fetcher.showCalls != 0 {
+				t.Errorf("body %s: fetcher.showCalls = %d, want 0", body, fetcher.showCalls)
+			}
+		}
+	})
+}

@@ -221,6 +221,9 @@ type stubMovieFetcher struct {
 	calls             int
 	searchCalls       int
 	lastQuery         string
+	shows             map[int]tmdb.Show
+	episodes          map[int][]tmdb.Episode
+	showCalls         int
 }
 
 func (f *stubMovieFetcher) GetMovie(movieID int) (tmdb.Movie, error) {
@@ -251,6 +254,18 @@ func (f *stubMovieFetcher) SearchShows(searchTerm string) ([]tmdb.Show, error) {
 		return nil, f.err
 	}
 	return f.showSearchResults, nil
+}
+
+func (f *stubMovieFetcher) GetShowWithEpisodes(showID int) (tmdb.Show, []tmdb.Episode, error) {
+	f.showCalls++
+	if f.err != nil {
+		return tmdb.Show{}, nil, f.err
+	}
+	show, ok := f.shows[showID]
+	if !ok {
+		return tmdb.Show{}, nil, fmt.Errorf("show %d: %w", showID, tmdb.ErrShowNotFound)
+	}
+	return show, f.episodes[showID], nil
 }
 
 func TestAddMovie(t *testing.T) {

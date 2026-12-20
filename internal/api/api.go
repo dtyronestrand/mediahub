@@ -20,6 +20,7 @@ type movieFetcher interface {
 	GetMovie(movieID int) (tmdb.Movie, error)
 	SearchMovies(searchTerm string) ([]tmdb.Movie, error)
 	SearchShows(searchTerm string) ([]tmdb.Show, error)
+	GetShowWithEpisodes(showID int) (tmdb.Show, []tmdb.Episode, error)
 }
 
 type releaseSearcher interface {
@@ -103,6 +104,7 @@ func NewServer(movieLibrary *library.Library, fetcher movieFetcher, searcher rel
 	s.mux.HandleFunc("GET /api/downloads", s.handleListDownloads)
 	s.mux.HandleFunc("GET /api/shows", s.handleListShows)
 	s.mux.HandleFunc("GET /api/shows/search", s.handleSearchShows)
+	s.mux.HandleFunc("POST /api/shows", s.handleAddShow)
 	return s
 }
 
