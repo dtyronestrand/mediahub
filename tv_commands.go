@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/decision"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
@@ -12,8 +11,6 @@ import (
 	"github.com/dtyronestrand/mediahub/internal/quality"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
-
-const specialsSeason = 0
 
 type episodeSearcher interface {
 	SearchTV(query string) ([]indexer.SearchResult, error)
@@ -26,38 +23,14 @@ type showFetcher interface {
 	GetShowWithEpisodes(showID int) (tmdb.Show, []tmdb.Episode, error)
 }
 
-func tmdbToLibraryShow(tmdbShow tmdb.Show) library.Show {
-	return library.Show{
-		TMDBID:    tmdbShow.ID,
-		Title:     tmdbShow.Name,
-		Year:      tmdbShow.Year(),
-		AddedOn:   time.Now(),
-		Monitored: true,
-	}
-}
-
-func tmdbToLibraryEpisodes(tmdbEpisodes []tmdb.Episode) []library.Episode {
-	episodes := make([]library.Episode, 0, len(tmdbEpisodes))
-	for _, tmdbEpisode := range tmdbEpisodes {
-		episodes = append(episodes, library.Episode{
-			SeasonNumber:  tmdbEpisode.SeasonNumber,
-			EpisodeNumber: tmdbEpisode.EpisodeNumber,
-			Title:         tmdbEpisode.Name,
-			AirDate:       tmdbEpisode.AirDate,
-			Monitored:     tmdbEpisode.SeasonNumber != specialsSeason,
-		})
-	}
-	return episodes
-}
-
 func cmdAddShow(out io.Writer, lib *library.Library, fetcher showFetcher, tmdbID int) error {
 	tmdbShow, tmdbEpisodes, err := fetcher.GetShowWithEpisodes(tmdbID)
 	if err != nil {
 		return fmt.Errorf("getting show from TMDB: %w", err)
 	}
 
-	show := tmdbToLibraryShow(tmdbShow)
-	episodes := tmdbToLibraryEpisodes(tmdbEpisodes)
+	show := library.ShowFromTMDB(tmdbShow)
+	episodes := library.EpisodesFromTMDB(tmdbEpisodes)
 
 	if err := lib.AddShow(show, episodes); err != nil {
 		if errors.Is(err, library.ErrShowAlreadyExists) {
@@ -70,7 +43,7 @@ func cmdAddShow(out io.Writer, lib *library.Library, fetcher showFetcher, tmdbID
 }
 
 func seasonLabel(seasonNumber int) string {
-	if seasonNumber == specialsSeason {
+	if seasonNumber == library.SpecialsSeason {
 		return "Specials"
 	}
 	return fmt.Sprintf("Season %d", seasonNumber)
