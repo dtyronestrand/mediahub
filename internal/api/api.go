@@ -19,6 +19,7 @@ import (
 type movieFetcher interface {
 	GetMovie(movieID int) (tmdb.Movie, error)
 	SearchMovies(searchTerm string) ([]tmdb.Movie, error)
+	SearchShows(searchTerm string) ([]tmdb.Show, error)
 }
 
 type releaseSearcher interface {
@@ -101,6 +102,7 @@ func NewServer(movieLibrary *library.Library, fetcher movieFetcher, searcher rel
 	s.mux.HandleFunc("GET /api/movies/{tmdbId}/releases", s.handleSearchReleases)
 	s.mux.HandleFunc("GET /api/downloads", s.handleListDownloads)
 	s.mux.HandleFunc("GET /api/shows", s.handleListShows)
+	s.mux.HandleFunc("GET /api/shows/search", s.handleSearchShows)
 	return s
 }
 

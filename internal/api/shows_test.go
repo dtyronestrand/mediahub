@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
 func TestListShows(t *testing.T) {
@@ -70,6 +72,91 @@ func TestListShows(t *testing.T) {
 		}
 		if body := strings.TrimSpace(rec.Body.String()); body != "[]" {
 			t.Errorf("body = %q, want %q", body, "[]")
+		}
+	})
+}
+
+func TestSearchShows(t *testing.T) {
+	t.Run("marks shows already in the library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.AddShow(library.Show{
+			TMDBID:    1396,
+			Title:     "Breaking Bad",
+			Year:      2008,
+			Monitored: true,
+		}, nil); err != nil {
+			t.Fatalf("lib.AddShow() error = %v", err)
+		}
+
+		fetcher := &stubMovieFetcher{
+			showSearchResults: []tmdb.Show{
+				{ID: 1396, Name: "Breaking Bad", FirstAirDate: "2008-01-20"},
+				{ID: 60059, Name: "Better Call Saul", FirstAirDate: "2015-02-08"},
+			},
+		}
+		server := NewServer(lib, fetcher, nil)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/shows/search?q=breaking+bad", nil)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body: %q)", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if fetcher.lastQuery != "breaking bad" {
+			t.Errorf("fetcher.lastQuery = %q, want %q", fetcher.lastQuery, "breaking bad")
+		}
+
+		var got []searchResultResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if len(got) != 2 {
+			t.Fatalf("got %d results, want 2", len(got))
+		}
+
+		want := []searchResultResponse{
+			{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, InLibrary: true},
+			{TMDBID: 60059, Title: "Better Call Saul", Year: 2015, InLibrary: false},
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("got[%d] = %+v, want %+v", i, got[i], want[i])
+			}
+		}
+	})
+
+	t.Run("missing q is a bad request", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		fetcher := &stubMovieFetcher{}
+		server := NewServer(lib, fetcher, nil)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/shows/search", nil)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+		}
+		if fetcher.searchCalls != 0 {
+			t.Errorf("fetcher.searchCalls = %d, want 0", fetcher.searchCalls)
+		}
+	})
+
+	t.Run("TMDB error is a bad gateway", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		fetcher := &stubMovieFetcher{err: errors.New("connection refused")}
+		server := NewServer(lib, fetcher, nil)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/shows/search?q=breaking+bad", nil)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadGateway {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadGateway)
+		}
+		if strings.Contains(rec.Body.String(), "connection refused") {
+			t.Errorf("response body leaked internal error: %q", rec.Body.String())
 		}
 	})
 }

@@ -214,12 +214,13 @@ func TestDeleteMovie(t *testing.T) {
 }
 
 type stubMovieFetcher struct {
-	movies        map[int]tmdb.Movie
-	searchResults []tmdb.Movie
-	err           error
-	calls         int
-	searchCalls   int
-	lastQuery     string
+	movies            map[int]tmdb.Movie
+	searchResults     []tmdb.Movie
+	showSearchResults []tmdb.Show
+	err               error
+	calls             int
+	searchCalls       int
+	lastQuery         string
 }
 
 func (f *stubMovieFetcher) GetMovie(movieID int) (tmdb.Movie, error) {
@@ -241,6 +242,15 @@ func (f *stubMovieFetcher) SearchMovies(searchTerm string) ([]tmdb.Movie, error)
 		return nil, f.err
 	}
 	return f.searchResults, nil
+}
+
+func (f *stubMovieFetcher) SearchShows(searchTerm string) ([]tmdb.Show, error) {
+	f.searchCalls++
+	f.lastQuery = searchTerm
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.showSearchResults, nil
 }
 
 func TestAddMovie(t *testing.T) {
