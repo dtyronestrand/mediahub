@@ -78,3 +78,84 @@ export async function addMovie(tmdbId: number): Promise<AddMovieResult> {
   }
   return "added";
 }
+
+export interface Show {
+  tmdbId: number;
+  title: string;
+  year: number;
+  addedOn: string;
+  monitored: boolean;
+}
+
+export interface EpisodeFile {
+  path: string;
+  quality: string;
+  sizeBytes: number;
+  importedAt: string;
+}
+
+export interface Episode {
+  episodeNumber: number;
+  title: string;
+  airDate: string;
+  monitored: boolean;
+  file: EpisodeFile | null;
+}
+
+export interface Season {
+  seasonNumber: number;
+  episodes: Episode[];
+}
+
+export interface ShowDetail extends Show {
+  seasons: Season[];
+}
+
+export interface AddShowRequest {
+  tmdbId: number;
+}
+
+export type AddShowResult = "added" | "already-in-library";
+
+export async function fetchShows(): Promise<Show[]> {
+  const response = await fetch("/api/shows")
+  if(!response.ok) {
+    throw new Error(`Loading shows failed: ${response.status} ${response.statusText}`)
+  }
+  return (await response.json()) as Show[];
+}
+
+export async function searchShows(query: string): Promise<SearchResult[]> {
+  const response = await fetch(`/api/shows/search?q=${encodeURIComponent(query)}`);
+  if (!response.ok) {
+    throw new Error(
+      `Searching shows failed: ${response.status} ${response.statusText}`,
+    );
+  }
+  return (await response.json()) as SearchResult[];
+}
+
+export async function addShow(tmdbId: number): Promise<AddShowResult> {
+  const requestBody: AddShowRequest = { tmdbId: tmdbId };
+  const response = await fetch("/api/shows", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(requestBody),
+  });
+  if (response.status === 409) {
+    return "already-in-library";
+  }
+  if (!response.ok) {
+    const message = await response.text();
+    throw new Error(`Adding show failed: ${message || response.statusText}`);
+  }
+  return "added";
+}
+
+export async function fetchShow(tmdbId: number): Promise<ShowDetail> {
+  const response = await fetch(`/api/shows/${tmdbId}`)
+  if(!response.ok) {
+    throw new Error(`Loading show failed: ${response.status} ${response.statusText}`)
+  }
+  return (await response.json()) as ShowDetail;
+}
