@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -262,6 +263,55 @@ func TestAddShow(t *testing.T) {
 			if fetcher.showCalls != 0 {
 				t.Errorf("body %s: fetcher.showCalls = %d, want 0", body, fetcher.showCalls)
 			}
+		}
+	})
+}
+
+func TestGroupIntoSeasons(t *testing.T) {
+	t.Run("starts a new season whenever the season number changes", func(t *testing.T) {
+		entries := []library.EpisodeWithFile{
+			{Episode: library.Episode{SeasonNumber: 0, EpisodeNumber: 1, Title: "Good Cop Bad Cop"}},
+			{Episode: library.Episode{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot"}},
+			{
+				Episode: library.Episode{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag..."},
+				File:    &library.EpisodeFile{Path: "/tv/bb-s01e02.mkv", Quality: "Bluray-1080p", SizeBytes: 500},
+			},
+			{Episode: library.Episode{SeasonNumber: 2, EpisodeNumber: 1, Title: "Seven Thirty-Seven"}},
+		}
+
+		got := groupIntoSeasons(entries)
+
+		var gotSeasons []int
+		var gotCounts []int
+		for _, season := range got {
+			gotSeasons = append(gotSeasons, season.SeasonNumber)
+			gotCounts = append(gotCounts, len(season.Episodes))
+		}
+
+		wantSeasons := []int{0, 1, 2}
+		wantCounts := []int{1, 2, 1}
+		if !slices.Equal(gotSeasons, wantSeasons) || !slices.Equal(gotCounts, wantCounts) {
+			t.Fatalf("got seasons %v with counts %v, want seasons %v with counts %v", gotSeasons, gotCounts, wantSeasons, wantCounts)
+		}
+
+		ep1 := got[1].Episodes[0]
+		if ep1.EpisodeNumber != 1 || ep1.Title != "Pilot" || ep1.File != nil {
+			t.Errorf("got[1].Episodes[0] = %+v, want episode 1 %q with nil File", ep1, "Pilot")
+		}
+
+		ep2 := got[1].Episodes[1]
+		if ep2.File == nil {
+			t.Fatalf("got[1].Episodes[1].File = nil, want non-nil")
+		}
+		if ep2.File.Quality != "Bluray-1080p" || ep2.File.SizeBytes != 500 {
+			t.Errorf("got[1].Episodes[1].File = %+v, want quality %q and size 500", ep2.File, "Bluray-1080p")
+		}
+	})
+
+	t.Run("no episodes gives an empty, non-nil list", func(t *testing.T) {
+		got := groupIntoSeasons(nil)
+		if got == nil || len(got) != 0 {
+			t.Errorf("groupIntoSeasons(nil) = %#v, want empty non-nil slice", got)
 		}
 	})
 }

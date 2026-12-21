@@ -140,3 +140,64 @@ func (s *Server) handleAddShow(w http.ResponseWriter, r *http.Request) {
 		log.Printf("writing response: %v", err)
 	}
 }
+
+type episodeFileResponse struct {
+	Path       string    `json:"path"`
+	Quality    string    `json:"quality"`
+	SizeBytes  int64     `json:"sizeBytes"`
+	ImportedAt time.Time `json:"importedAt"`
+}
+
+type episodeResponse struct {
+	EpisodeNumber int                  `json:"episodeNumber"`
+	Title         string               `json:"title"`
+	AirDate       string               `json:"airDate"`
+	Monitored     bool                 `json:"monitored"`
+	File          *episodeFileResponse `json:"file"`
+}
+
+type seasonResponse struct {
+	SeasonNumber int               `json:"seasonNumber"`
+	Episodes     []episodeResponse `json:"episodes"`
+}
+
+type showDetailResponse struct {
+	showResponse
+	Seasons []seasonResponse `json:"seasons"`
+}
+
+func toShowResponse(show library.Show) showResponse {
+	return showResponse{
+		TMDBID:    show.TMDBID,
+		Title:     show.Title,
+		Year:      show.Year,
+		AddedOn:   show.AddedOn,
+		Monitored: show.Monitored,
+	}
+}
+
+func groupIntoSeasons(entries []library.EpisodeWithFile) []seasonResponse {
+	seasons := make([]seasonResponse, 0)
+	for _, entry := range entries {
+		if len(seasons) == 0 || seasons[len(seasons)-1].SeasonNumber != entry.Episode.SeasonNumber {
+			seasons = append(seasons, seasonResponse{SeasonNumber: entry.Episode.SeasonNumber})
+		}
+		episode := episodeResponse{
+			EpisodeNumber: entry.Episode.EpisodeNumber,
+			Title:         entry.Episode.Title,
+			AirDate:       entry.Episode.AirDate,
+			Monitored:     entry.Episode.Monitored,
+		}
+		if entry.File != nil {
+			episode.File = &episodeFileResponse{
+				Path:       entry.File.Path,
+				Quality:    entry.File.Quality,
+				SizeBytes:  entry.File.SizeBytes,
+				ImportedAt: entry.File.ImportedAt,
+			}
+		}
+		lastSeason := &seasons[len(seasons)-1]
+		lastSeason.Episodes = append(lastSeason.Episodes, episode)
+	}
+	return seasons
+}
