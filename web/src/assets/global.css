@@ -1,5 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Antonio:wght@400;600&display=swap");
+@import "tailwindcss";
 /* LCARS Media Console — generated from tokens.json */
+
 :root,
 [data-theme="standard"] {
   --bronze: #b88b5c; /* Warm metallic accent. Holds black text (6.9:1). */

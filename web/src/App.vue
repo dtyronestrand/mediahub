@@ -7,6 +7,8 @@ import TitleSearch from "@/components/TitleSearch.vue";
 import MoviesTable from "@/components/MoviesTable.vue";
 import ShowsTable from "@/components/ShowsTable.vue";
 import DownloadPanel from "@/components/DownloadPanel.vue";
+import ShowDetail from "@/components/ShowDetail.vue";
+
 const loading = ref(false);
 const movies = ref<Movie[]>([]);
 const error = ref<string | null>(null);
@@ -38,6 +40,9 @@ async function loadShows() {
     showsLoading.value = false;
   }
 }
+
+const selectedShowId = ref<number | null>(null);
+
 onMounted(loadMovies);
 onMounted(loadShows);
 </script>
@@ -58,7 +63,8 @@ onMounted(loadShows);
   <Loader v-if="showsLoading && shows.length === 0"/>
   <p v-else-if="showsError">Couldn't load shows: {{ showsError }}</p>
   <p v-else-if="shows.length === 0">No shows yet</p>
-  <ShowsTable v-else :shows="shows" />
+  <ShowsTable v-else :shows="shows" @select="selectedShowId = $event" />
+  <ShowDetail v-if="selectedShowId !== null" :tmdb-id="selectedShowId" @close="selectedShowId = null"/>
   <TitleSearch 
     placeholder="Search for a show..."
     :search="searchShows"

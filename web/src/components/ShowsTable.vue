@@ -38,13 +38,28 @@ const props = defineProps<{
   shows: Show[];
 }>();
 
+const emit = defineEmits<{
+    select: [tmdbId: number];
+}>();
+
 const features = tableFeatures({});
 const columnHelper = createColumnHelper<typeof features, Show>();
 
 const columns = columnHelper.columns([
     columnHelper.accessor("title", {
         header: "Title",
-        cell: (info) => `${info.getValue()} (${info.row.original.year})`,
+        cell: (info) => {
+            const show = info.row.original;
+            return h(
+            "button",
+            {
+                type:"button",
+                class: "show-title-button",
+                onClick: () => emit("select", show.tmdbId),
+            },
+            `${info.getValue()} (${info.row.original.year})`,
+            );
+        },
     }),
     columnHelper.accessor((row) => row.monitored ? "Yes" : "No", {
         id: "monitored",
@@ -118,7 +133,7 @@ const table = useTable({
   background: var(--surface-200);
 }
 
-.show-table :deep(.status-badge) {
+.show-table :deep(.monitored-badge) {
   display: inline-block;
   padding: 3px var(--space-3);
   border-radius: var(--radius-pill);
@@ -126,11 +141,32 @@ const table = useTable({
   text-transform: uppercase;
 }
 
-.show-table :deep(.status-on-disk) {
+.show-table :deep(.status-monitored) {
   background: var(--signal-ok);
 }
 
-.show-table :deep(.status-missing) {
+.show-table :deep(.status-unmonitored) {
   background: var(--signal-danger);
 }
+
+.show-table :deep(.show-title-button) {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+.show-table :deep(.show-title-button:hover) {
+  text-decoration: underline;
+}
+
+.show-table :deep(.show-title-button:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+
 </style>
