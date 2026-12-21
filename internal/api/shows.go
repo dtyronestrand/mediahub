@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -200,4 +201,38 @@ func groupIntoSeasons(entries []library.EpisodeWithFile) []seasonResponse {
 		lastSeason.Episodes = append(lastSeason.Episodes, episode)
 	}
 	return seasons
+}
+
+func (s *Server) handleGetShow(w http.ResponseWriter, r *http.Request) {
+	tmdbID, err := strconv.Atoi(r.PathValue("tmdbId"))
+	if err != nil {
+		http.Error(w, "Invalid TMDB ID", http.StatusBadRequest)
+		return
+	}
+	show, err := s.movieLibrary.GetShow(tmdbID)
+	if errors.Is(err, library.ErrShowNotFound) {
+		http.Error(w, "Show not found in the library", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("getting show %d: %v", tmdbID, err)
+		http.Error(w, "Failed to get show", http.StatusInternalServerError)
+		return
+	}
+	entries, err := s.movieLibrary.EpisodesWithFilesFor(tmdbID)
+	if err != nil {
+		log.Printf("listing episodes of show %d: %v", tmdbID, err)
+		http.Error(w, "Failed to list episodes", http.StatusInternalServerError)
+		return
+	}
+	response := showDetailResponse{
+		showResponse: toShowResponse(show),
+		Seasons:      groupIntoSeasons(entries),
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
 }

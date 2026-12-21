@@ -315,3 +315,122 @@ func TestGroupIntoSeasons(t *testing.T) {
 		}
 	})
 }
+
+func TestGetShow(t *testing.T) {
+	getShow := func(server *Server, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		return rec
+	}
+
+	t.Run("groups episodes by season with files", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		episodes := []library.Episode{
+			{SeasonNumber: 0, EpisodeNumber: 1, Title: "Good Cop Bad Cop", Monitored: false},
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", AirDate: "2008-01-20", Monitored: true},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", AirDate: "2008-01-27", Monitored: true},
+			{SeasonNumber: 2, EpisodeNumber: 1, Title: "Seven Thirty-Seven", AirDate: "2009-03-08", Monitored: true},
+		}
+		if err := lib.AddShow(library.Show{
+			TMDBID:    1396,
+			Title:     "Breaking Bad",
+			Year:      2008,
+			Monitored: true,
+		}, episodes); err != nil {
+			t.Fatalf("lib.AddShow() error = %v", err)
+		}
+		if err := lib.SaveEpisodeFile(library.EpisodeFile{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 2,
+			Path:          "/tv/bb-s01e02.mkv",
+			Quality:       "Bluray-1080p",
+			SizeBytes:     500,
+		}); err != nil {
+			t.Fatalf("lib.SaveEpisodeFile() error = %v", err)
+		}
+
+		server := NewServer(lib, nil, nil)
+		rec := getShow(server, "/api/shows/1396")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body: %q)", rec.Code, http.StatusOK, rec.Body.String())
+		}
+
+		var raw map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+			t.Fatalf("decoding raw response: %v", err)
+		}
+		if _, ok := raw["tmdbId"]; !ok {
+			t.Errorf("response missing top-level field %q: %v", "tmdbId", raw)
+		}
+
+		var got showDetailResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if got.TMDBID != 1396 || got.Title != "Breaking Bad" || got.Year != 2008 {
+			t.Errorf("got = %+v, want Breaking Bad (1396, 2008)", got)
+		}
+
+		var gotSeasons []int
+		var gotCounts []int
+		for _, season := range got.Seasons {
+			gotSeasons = append(gotSeasons, season.SeasonNumber)
+			gotCounts = append(gotCounts, len(season.Episodes))
+		}
+		wantSeasons := []int{0, 1, 2}
+		wantCounts := []int{1, 2, 1}
+		if !slices.Equal(gotSeasons, wantSeasons) || !slices.Equal(gotCounts, wantCounts) {
+			t.Fatalf("got seasons %v with counts %v, want seasons %v with counts %v", gotSeasons, gotCounts, wantSeasons, wantCounts)
+		}
+
+		seasonOne := got.Seasons[1].Episodes
+		if seasonOne[0].Title != "Pilot" || seasonOne[0].File != nil {
+			t.Errorf("seasonOne[0] = %+v, want %q with nil File", seasonOne[0], "Pilot")
+		}
+		if seasonOne[1].File == nil {
+			t.Fatalf("seasonOne[1].File = nil, want non-nil")
+		}
+		if seasonOne[1].File.Quality != "Bluray-1080p" {
+			t.Errorf("seasonOne[1].File.Quality = %q, want %q", seasonOne[1].File.Quality, "Bluray-1080p")
+		}
+	})
+
+	t.Run("show with no episodes has an empty seasons list", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.AddShow(library.Show{
+			TMDBID:    1396,
+			Title:     "Breaking Bad",
+			Year:      2008,
+			Monitored: true,
+		}, nil); err != nil {
+			t.Fatalf("lib.AddShow() error = %v", err)
+		}
+
+		server := NewServer(lib, nil, nil)
+		rec := getShow(server, "/api/shows/1396")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body: %q)", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"seasons":[]`) {
+			t.Errorf("body = %q, want it to contain %q", rec.Body.String(), `"seasons":[]`)
+		}
+	})
+
+	t.Run("show not in library", func(t *testing.T) {
+		server := NewServer(openTestLibrary(t), nil, nil)
+		rec := getShow(server, "/api/shows/1396")
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("non-numeric ID", func(t *testing.T) {
+		server := NewServer(openTestLibrary(t), nil, nil)
+		rec := getShow(server, "/api/shows/abc")
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+		}
+	})
+}
