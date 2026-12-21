@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { fetchMovies, fetchShows } from "@/api";
+import { fetchMovies, fetchShows, addMovie, addShow, searchMovies, searchShows } from "@/api";
 import type { Movie, Show } from "@/api";
 import Loader from "@/components/Loader.vue";
-import MovieSearch from "@/components/MovieSearch.vue";
+import TitleSearch from "@/components/TitleSearch.vue";
 import MoviesTable from "@/components/MoviesTable.vue";
 import ShowsTable from "@/components/ShowsTable.vue";
 import DownloadPanel from "@/components/DownloadPanel.vue";
@@ -47,13 +47,24 @@ onMounted(loadShows);
   <p v-else-if="error">Couldn't load library: {{ error }}</p>
   <p v-else-if="movies.length === 0">No movies yet</p>
   <MoviesTable v-else :movies="movies" />
-  <MovieSearch @added="loadMovies" />
+  <TitleSearch 
+    placeholder="Search for a movie..."
+    :search="searchMovies"
+    :add="addMovie"
+    @added="loadMovies"
+  />
   <DownloadPanel @finished="loadMovies" />
   <h2>TV</h2>
   <Loader v-if="showsLoading && shows.length === 0"/>
   <p v-else-if="showsError">Couldn't load shows: {{ showsError }}</p>
   <p v-else-if="shows.length === 0">No shows yet</p>
   <ShowsTable v-else :shows="shows" />
+  <TitleSearch 
+    placeholder="Search for a show..."
+    :search="searchShows"
+    :add="addShow"
+    @added="loadShows"
+  />
 </template>
 
 <style scoped></style>

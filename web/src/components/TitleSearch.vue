@@ -13,7 +13,7 @@
         :disabled="searching"
         autocomplete="off"
         spellcheck="false"
-        placeholder="Search for a movie..."
+        :placeholder="props.placeholder"
         @keydown.esc.prevent="onEscape"
       />
       <button
@@ -56,9 +56,14 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { addMovie, searchMovies, type SearchResult } from "@/api";
+import type {SearchResult } from "@/api";
 import Loader from "./Loader.vue";
 
+const props = defineProps<{
+  placeholder: string;
+  search: (query: string) => Promise<SearchResult[]>;
+  add: (tmdbId: number) => Promise<unknown>;
+}>();
 const emit = defineEmits<{
   added: [];
 }>();
@@ -76,7 +81,7 @@ async function addResult(result: SearchResult) {
   addingId.value = result.tmdbId;
   addError.value = null;
   try {
-    await addMovie(result.tmdbId);
+    await props.add(result.tmdbId);
     result.inLibrary = true;
     emit("added");
   } catch (err) {
@@ -95,7 +100,7 @@ async function runSearch() {
   error.value = null;
 
   try {
-    results.value = await searchMovies(currentQuery);
+    results.value = await props.search(currentQuery);
     searchedFor.value = currentQuery;
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
