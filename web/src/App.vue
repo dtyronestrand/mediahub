@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { fetchMovies } from "@/api";
-import type { Movie } from "@/api";
+import { fetchMovies, fetchShows } from "@/api";
+import type { Movie, Show } from "@/api";
 import Loader from "@/components/Loader.vue";
 import MovieSearch from "@/components/MovieSearch.vue";
 import MoviesTable from "@/components/MoviesTable.vue";
+import ShowsTable from "@/components/ShowsTable.vue";
 import DownloadPanel from "@/components/DownloadPanel.vue";
 const loading = ref(false);
 const movies = ref<Movie[]>([]);
@@ -22,7 +23,23 @@ async function loadMovies() {
   }
 }
 
+const showsLoading = ref(false);
+const shows = ref<Show[]>([]);
+const showsError = ref<string | null>(null);
+
+async function loadShows() {
+  showsLoading.value = true;
+  showsError.value = null;
+  try {
+    shows.value = await fetchShows();
+  } catch (err) {
+    showsError.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    showsLoading.value = false;
+  }
+}
 onMounted(loadMovies);
+onMounted(loadShows);
 </script>
 
 <template>
@@ -32,6 +49,11 @@ onMounted(loadMovies);
   <MoviesTable v-else :movies="movies" />
   <MovieSearch @added="loadMovies" />
   <DownloadPanel @finished="loadMovies" />
+  <h2>TV</h2>
+  <Loader v-if="showsLoading && shows.length === 0"/>
+  <p v-else-if="showsError">Couldn't load shows: {{ showsError }}</p>
+  <p v-else-if="shows.length === 0">No shows yet</p>
+  <ShowsTable v-else :shows="shows" />
 </template>
 
 <style scoped></style>
