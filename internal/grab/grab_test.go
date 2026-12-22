@@ -1,7 +1,9 @@
 package grab
 
 import (
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/dtyronestrand/mediahub/internal/indexer"
@@ -80,4 +82,131 @@ func openBreakingBadLibrary(t *testing.T) *library.Library {
 		t.Fatalf("AddShow() error = %v", err)
 	}
 	return lib
+}
+func TestEpisode(t *testing.T) {
+	const mib = int64(1 << 20)
+	goodRelease := indexer.SearchResult{
+		Title:       "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP",
+		GUID:        "guid-grp",
+		SizeBytes:   900 * mib,
+		Seeders:     40,
+		DownloadURL: "https://indexer.example/download/grp?apikey=secret123",
+	}
+
+	t.Run("sends the best release and records it", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		searcher := &stubSearcher{results: []indexer.SearchResult{goodRelease}}
+		adder := &stubAdder{}
+
+		result, err := Episode(lib, searcher, adder, 1396, 1, 2)
+		if err != nil {
+			t.Fatalf("Episode() error = %v", err)
+		}
+
+		if searcher.lastQuery != "Breaking Bad S01E02" {
+			t.Errorf("search query = %q, want %q", searcher.lastQuery, "Breaking Bad S01E02")
+		}
+		if adder.addCalls != 1 || adder.lastURL != goodRelease.DownloadURL {
+			t.Errorf("AddTorrent calls = %d, url = %q; want 1 call with the release's URL", adder.addCalls, adder.lastURL)
+		}
+		if adder.lastCategory != Category || adder.lastTag != "tv-1396-s01e02" {
+			t.Errorf("category = %q, tag = %q; want %q and %q", adder.lastCategory, adder.lastTag, Category, "tv-1396-s01e02")
+		}
+		if result.Download.ID == 0 || result.Download.ReleaseTitle != goodRelease.Title || result.Download.Quality != "Bluray-1080p" {
+			t.Errorf("result.Download = %+v, want the saved GRP release at Bluray-1080p", result.Download)
+		}
+		if result.Candidate.Result.Seeders != 40 {
+			t.Errorf("result.Candidate seeders = %d, want 40", result.Candidate.Result.Seeders)
+		}
+
+		active, found, err := lib.ActiveEpisodeDownload(1396, 1, 2)
+		if err != nil {
+			t.Fatalf("ActiveEpisodeDownload() error = %v", err)
+		}
+		if !found || active.ID != result.Download.ID {
+			t.Errorf("active download = %+v (found %v), want the returned download", active, found)
+		}
+	})
+
+	t.Run("already downloading", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		if _, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 2,
+			ReleaseTitle:  "Breaking.Bad.S01E02.720p.HDTV.x264-OLD",
+			GUID:          "guid-old",
+			Quality:       "HDTV-720p",
+			SizeBytes:     400 * mib,
+		}); err != nil {
+			t.Fatalf("AddEpisodeDownload() error = %v", err)
+		}
+		searcher := &stubSearcher{results: []indexer.SearchResult{goodRelease}}
+		adder := &stubAdder{}
+
+		_, err := Episode(lib, searcher, adder, 1396, 1, 2)
+
+		var already *AlreadyDownloadingError
+		if !errors.As(err, &already) {
+			t.Fatalf("Episode() error = %v, want *AlreadyDownloadingError", err)
+		}
+		if already.Query != "Breaking Bad S01E02" || already.ReleaseTitle != "Breaking.Bad.S01E02.720p.HDTV.x264-OLD" {
+			t.Errorf("error fields = %+v", *already)
+		}
+		if searcher.calls != 0 || adder.addCalls != 0 {
+			t.Errorf("search calls = %d, add calls = %d; want 0 and 0", searcher.calls, adder.addCalls)
+		}
+	})
+
+	t.Run("no acceptable release", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		wrongEpisode := goodRelease
+		wrongEpisode.Title = "Breaking.Bad.S01E03.1080p.BluRay.x264-GRP"
+		searcher := &stubSearcher{results: []indexer.SearchResult{wrongEpisode}}
+		adder := &stubAdder{}
+
+		_, err := Episode(lib, searcher, adder, 1396, 1, 2)
+
+		var noRelease *NoAcceptableReleaseError
+		if !errors.As(err, &noRelease) {
+			t.Fatalf("Episode() error = %v, want *NoAcceptableReleaseError", err)
+		}
+		if noRelease.Query != "Breaking Bad S01E02" {
+			t.Errorf("Query = %q, want %q", noRelease.Query, "Breaking Bad S01E02")
+		}
+		if adder.loginCalls != 0 || adder.addCalls != 0 {
+			t.Errorf("login calls = %d, add calls = %d; want 0 and 0", adder.loginCalls, adder.addCalls)
+		}
+		if _, found, _ := lib.ActiveEpisodeDownload(1396, 1, 2); found {
+			t.Error("a download was recorded, want none")
+		}
+	})
+
+	t.Run("show not in library", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+
+		_, err := Episode(lib, &stubSearcher{}, &stubAdder{}, 9999, 1, 1)
+
+		if !errors.Is(err, library.ErrShowNotFound) {
+			t.Fatalf("Episode() error = %v, want ErrShowNotFound", err)
+		}
+	})
+
+	t.Run("qBittorrent failure records nothing", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		searcher := &stubSearcher{results: []indexer.SearchResult{goodRelease}}
+		adder := &stubAdder{addErr: errors.New("connection refused")}
+
+		_, err := Episode(lib, searcher, adder, 1396, 1, 2)
+
+		if err == nil {
+			t.Fatal("Episode() error = nil, want an error")
+		}
+		if strings.Contains(err.Error(), "apikey") {
+			t.Errorf("error leaks the download URL: %v", err)
+		}
+		if _, found, _ := lib.ActiveEpisodeDownload(1396, 1, 2); found {
+			t.Error("a download was recorded even though qBittorrent failed")
+		}
+	})
 }
