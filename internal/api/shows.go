@@ -236,3 +236,42 @@ func (s *Server) handleGetShow(w http.ResponseWriter, r *http.Request) {
 		log.Printf("writing response: %v", err)
 	}
 }
+
+type episodeDownloadResponse struct {
+	ID            int       `json:"id"`
+	ShowTMDBID    int       `json:"showTmdbId"`
+	SeasonNumber  int       `json:"seasonNumber"`
+	EpisodeNumber int       `json:"episodeNumber"`
+	ReleaseTitle  string    `json:"releaseTitle"`
+	Quality       string    `json:"quality"`
+	SizeBytes     int64     `json:"sizeBytes"`
+	GrabbedAt     time.Time `json:"grabbedAt"`
+}
+
+func (s *Server) handleListEpisodeDownloads(w http.ResponseWriter, r *http.Request) {
+	downloads, err := s.movieLibrary.ActiveEpisodeDownloads()
+	if err != nil {
+		log.Printf("listing episode downloads: %v", err)
+		http.Error(w, "Failed to list episode downloads", http.StatusInternalServerError)
+		return
+	}
+	response := make([]episodeDownloadResponse, 0, len(downloads))
+	for _, download := range downloads {
+		response = append(response, episodeDownloadResponse{
+			ID:            download.ID,
+			ShowTMDBID:    download.ShowTMDBID,
+			SeasonNumber:  download.SeasonNumber,
+			EpisodeNumber: download.EpisodeNumber,
+			ReleaseTitle:  download.ReleaseTitle,
+			Quality:       download.Quality,
+			SizeBytes:     download.SizeBytes,
+			GrabbedAt:     download.GrabbedAt,
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}

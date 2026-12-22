@@ -434,3 +434,99 @@ func TestGetShow(t *testing.T) {
 		}
 	})
 }
+
+func TestListEpisodeDownloads(t *testing.T) {
+	t.Run("lists active episode downloads without the GUID", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		episodes := []library.Episode{
+			{SeasonNumber: 5, EpisodeNumber: 1, Title: "Live Free or Die", Monitored: true},
+			{SeasonNumber: 5, EpisodeNumber: 2, Title: "Madrigal", Monitored: true},
+		}
+		if err := lib.AddShow(library.Show{
+			TMDBID:    1396,
+			Title:     "Breaking Bad",
+			Year:      2008,
+			Monitored: true,
+		}, episodes); err != nil {
+			t.Fatalf("lib.AddShow() error = %v", err)
+		}
+
+		grabbedAt := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+		active, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  5,
+			EpisodeNumber: 2,
+			ReleaseTitle:  "Breaking Bad S05E02 720p HDTV x264-ORENJI",
+			GUID:          "https://indexer.example/details/2?apikey=SECRET",
+			Quality:       "HDTV-720p",
+			SizeBytes:     1_200_000_000,
+			GrabbedAt:     grabbedAt,
+		})
+		if err != nil {
+			t.Fatalf("lib.AddEpisodeDownload(active) error = %v", err)
+		}
+
+		finished, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  5,
+			EpisodeNumber: 1,
+			ReleaseTitle:  "Breaking Bad S05E01 720p HDTV x264-ORENJI",
+			GUID:          "https://indexer.example/details/1",
+			Quality:       "HDTV-720p",
+			SizeBytes:     1_100_000_000,
+			GrabbedAt:     grabbedAt.Add(-time.Hour),
+		})
+		if err != nil {
+			t.Fatalf("lib.AddEpisodeDownload(finished) error = %v", err)
+		}
+		if err := lib.UpdateEpisodeDownloadStatus(finished.ID, library.DownloadStatusCompleted); err != nil {
+			t.Fatalf("lib.UpdateEpisodeDownloadStatus() error = %v", err)
+		}
+
+		server := NewServer(lib, nil, nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/episode-downloads", nil)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body: %q)", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "SECRET") {
+			t.Errorf("response leaks the GUID: %q", rec.Body.String())
+		}
+
+		var got []episodeDownloadResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("got %d downloads (%+v), want 1", len(got), got)
+		}
+
+		download := got[0]
+		if download.ID != active.ID ||
+			download.ShowTMDBID != 1396 ||
+			download.SeasonNumber != 5 ||
+			download.EpisodeNumber != 2 ||
+			download.ReleaseTitle != "Breaking Bad S05E02 720p HDTV x264-ORENJI" ||
+			download.Quality != "HDTV-720p" ||
+			download.SizeBytes != 1_200_000_000 ||
+			!download.GrabbedAt.Equal(grabbedAt) {
+			t.Errorf("got[0] = %+v, want ID=%d ShowTMDBID=1396 S05E02 %q HDTV-720p 1200000000 %v", download, active.ID, "Breaking Bad S05E02 720p HDTV x264-ORENJI", grabbedAt)
+		}
+	})
+
+	t.Run("no downloads returns an empty list", func(t *testing.T) {
+		server := NewServer(openTestLibrary(t), nil, nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/episode-downloads", nil)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d (body: %q)", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if body := strings.TrimSpace(rec.Body.String()); body != "[]" {
+			t.Errorf("body = %q, want %q", body, "[]")
+		}
+	})
+}
