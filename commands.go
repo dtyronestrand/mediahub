@@ -246,9 +246,9 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		return err
 	}
 	var server *api.Server
-	indexerClient, err := newIndexerClient()
-	if err != nil {
-		log.Printf("release search disabled: %v", err)
+	indexerClient, indexerErr := newIndexerClient()
+	if indexerErr != nil {
+		log.Printf("release search disabled: %v", indexerErr)
 		server = api.NewServer(lib, client, nil)
 	} else {
 		server = api.NewServer(lib, client, indexerClient)
@@ -277,7 +277,14 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 			log.Printf("importing episodes to %s", showsFolder)
 		}
 	}
-
+	switch {
+	case indexerErr != nil:
+		log.Printf("episode grabbing disabled: %v", indexerErr)
+	case downloaderErr != nil:
+		log.Printf("episode grabbing disabled: %v", downloaderErr)
+	default:
+		server.EnableEpisodeGrabbing(indexerClient, downloader)
+	}
 	routes := http.NewServeMux()
 	routes.Handle("/api/", server)
 	routes.Handle("/", http.FileServer(http.Dir(webFolder)))
