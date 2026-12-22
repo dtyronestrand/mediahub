@@ -1,9 +1,96 @@
 package grab
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/dtyronestrand/mediahub/internal/decision"
+	"github.com/dtyronestrand/mediahub/internal/indexer"
+	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/quality"
+)
 
 const Category = "mediahub"
 
 func EpisodeTag(showTMDBID, season, episode int) string {
 	return fmt.Sprintf("tv-%d-s%02de%02d", showTMDBID, season, episode)
+}
+
+type Searcher interface {
+	SearchTV(query string) ([]indexer.SearchResult, error)
+}
+
+type Adder interface {
+	Login() error
+	AddTorrent(downloadURL string, category string, tag string) error
+}
+
+type AlreadyDownloadingError struct {
+	Query        string
+	ReleaseTitle string
+}
+
+func (e *AlreadyDownloadingError) Error() string {
+	return fmt.Sprintf("%s is already downloading: %s", e.Query, e.ReleaseTitle)
+}
+
+type NoAcceptableReleaseError struct {
+	Query string
+}
+
+func (e *NoAcceptableReleaseError) Error() string {
+	return fmt.Sprintf("no acceptable release found for %s", e.Query)
+}
+
+type Result struct {
+	Download  library.EpisodeDownload
+	Candidate decision.Candidate
+}
+
+func Episode(lib *library.Library, searcher Searcher, adder Adder, showTMDBID, season, episode int) (Result, error) {
+	show, err := lib.GetShow(showTMDBID)
+	if err != nil {
+		return Result{}, fmt.Errorf("getting show from library: %w", err)
+	}
+	query := show.EpisodeSearchQuery(season, episode)
+
+	active, found, err := lib.ActiveEpisodeDownload(showTMDBID, season, episode)
+	if err != nil {
+		return Result{}, fmt.Errorf("checking for active downloads: %w", err)
+	}
+	if found {
+		return Result{}, &AlreadyDownloadingError{Query: query, ReleaseTitle: active.ReleaseTitle}
+	}
+
+	results, err := searcher.SearchTV(query)
+	if err != nil {
+		return Result{}, fmt.Errorf("searching for releases: %w", err)
+	}
+	candidates := decision.NewCandidates(results)
+	rules := decision.EpisodeRules(show, season, episode, quality.DefaultProfile(), decision.DefaultEpisodeLimits())
+	best, ok := decision.Best(decision.Evaluate(candidates, rules))
+	if !ok {
+		return Result{}, &NoAcceptableReleaseError{Query: query}
+	}
+
+	if err := adder.Login(); err != nil {
+		return Result{}, fmt.Errorf("logging in to qBittorrent: %w", err)
+	}
+	release := best.Candidate.Result
+	if err := adder.AddTorrent(release.DownloadURL, Category, EpisodeTag(showTMDBID, season, episode)); err != nil {
+		return Result{}, fmt.Errorf("sending %q to qBittorrent: %w", release.Title, err)
+	}
+
+	saved, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+		ShowTMDBID:    showTMDBID,
+		SeasonNumber:  season,
+		EpisodeNumber: episode,
+		ReleaseTitle:  release.Title,
+		GUID:          release.GUID,
+		Quality:       best.Candidate.Quality.String(),
+		SizeBytes:     release.SizeBytes,
+	})
+	if err != nil {
+		return Result{}, fmt.Errorf("recording episode download: %w", err)
+	}
+	return Result{Download: saved, Candidate: best.Candidate}, nil
 }
