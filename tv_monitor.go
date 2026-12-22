@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/importer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/naming"
@@ -69,7 +70,7 @@ func checkEpisodeDownloads(lib *library.Library, lister torrentLister, tvPath st
 
 	var completed []library.EpisodeDownload
 	for _, download := range downloads {
-		tag := episodeTag(download.ShowTMDBID, download.SeasonNumber, download.EpisodeNumber)
+		tag := grab.EpisodeTag(download.ShowTMDBID, download.SeasonNumber, download.EpisodeNumber)
 		torrent, found := findTorrentByTag(torrents, tag)
 		if !found {
 			continue

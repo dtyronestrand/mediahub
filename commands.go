@@ -12,6 +12,7 @@ import (
 
 	"github.com/dtyronestrand/mediahub/internal/api"
 	"github.com/dtyronestrand/mediahub/internal/decision"
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/identify"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
@@ -35,7 +36,7 @@ type torrentLister interface {
 	Torrents(category string) ([]qbittorrent.Torrent, error)
 }
 
-const downloadCategory = "mediahub"
+const downloadCategory = grab.Category
 
 func movieTag(tmdbID int) string {
 	return fmt.Sprintf("tmdb-%d", tmdbID)
@@ -147,7 +148,7 @@ func cmdDownloads(out io.Writer, lib *library.Library, lister torrentLister) err
 		printDownloadLine(out, download.ReleaseTitle, download.Quality, torrent, found)
 	}
 	for _, download := range episodeDownloads {
-		tag := episodeTag(download.ShowTMDBID, download.SeasonNumber, download.EpisodeNumber)
+		tag := grab.EpisodeTag(download.ShowTMDBID, download.SeasonNumber, download.EpisodeNumber)
 		torrent, found := findTorrentByTag(torrents, tag)
 		printDownloadLine(out, download.ReleaseTitle, download.Quality, torrent, found)
 	}

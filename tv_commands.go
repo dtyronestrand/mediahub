@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/dtyronestrand/mediahub/internal/decision"
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/quality"
@@ -97,10 +98,6 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSea
 	return nil
 }
 
-func episodeTag(showTMDBID, season, episode int) string {
-	return fmt.Sprintf("tv-%d-s%02de%02d", showTMDBID, season, episode)
-}
-
 func cmdGrabEpisode(out io.Writer, lib *library.Library, searcher episodeSearcher, downloader torrentAdder, showTMDBID, season, episode int) error {
 	show, err := lib.GetShow(showTMDBID)
 	if err != nil {
@@ -136,7 +133,7 @@ func cmdGrabEpisode(out io.Writer, lib *library.Library, searcher episodeSearche
 	if err := downloader.Login(); err != nil {
 		return fmt.Errorf("logging in to qbittorrent: %w", err)
 	}
-	err = downloader.AddTorrent(best.Candidate.Result.DownloadURL, downloadCategory, episodeTag(showTMDBID, season, episode))
+	err = downloader.AddTorrent(best.Candidate.Result.DownloadURL, downloadCategory, grab.EpisodeTag(showTMDBID, season, episode))
 	if err != nil {
 		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.Title, err)
 	}
