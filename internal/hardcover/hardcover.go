@@ -3,6 +3,7 @@ package hardcover
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -110,4 +111,67 @@ func (c *Client) SearchBooks(searchTerm string) ([]Book, error) {
 		books = append(books, hit.Document)
 	}
 	return books, nil
+}
+
+var ErrBookNotFOund = errors.New("book not found")
+
+const getBookQuery = `query GetBook($id: Int!) {
+books(where: {id: {_eq: $id}}, limit: 1) {
+id
+title
+subtitle
+release_year
+slug
+contributions(where: {contributor_role: {slug: {_eq: "author"}}}){
+author {
+name}}
+default_ebook_edition {
+id}
+}
+}
+}`
+
+type bookRecord struct {
+	ID            int    `json:"id"`
+	Title         string `json:"title"`
+	Subtitle      string `json:"subtitle"`
+	ReleaseYear   int    `json:"release_year"`
+	Slug          string `json:"slug"`
+	Contributions []struct {
+		Author struct {
+			Name string `json:"name"`
+		} `json:"author"`
+	} `json:"contributions"`
+	DefaultEbookEdition *struct {
+		ID int `json:"id"`
+	} `json:"default_ebook_edition"`
+}
+
+type getBookData struct {
+	Books []bookRecord `json:"books"`
+}
+
+func (c *Client) GetBook(bookID int) (Book, error) {
+	var data getBookData
+	if err := c.query(getBookQuery, map[string]any{"id": bookID}, &data); err != nil {
+		return Book{}, fmt.Errorf("getting book %d: %w", bookID, err)
+	}
+	if len(data.Books) == 0 {
+		return Book{}, fmt.Errorf("boo %d: %w", bookID, ErrBookNotFOund)
+	}
+
+	record := data.Books[0]
+	authors := make([]string, 0, len(record.Contributions))
+	for _, contribution := range record.Contributions {
+		authors = append(authors, contribution.Author.Name)
+	}
+	return Book{
+		ID:          record.ID,
+		Title:       record.Title,
+		Subtitle:    record.Subtitle,
+		AuthorNames: authors,
+		ReleaseYear: record.ReleaseYear,
+		Slug:        record.Slug,
+		HasEbook:    record.DefaultEbookEdition != nil,
+	}, nil
 }
