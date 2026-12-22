@@ -2,6 +2,7 @@ package hardcover
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -114,4 +115,111 @@ func TestSearchBooks(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetBook(t *testing.T) {
+	t.Run("decodes the book and its authors", func(t *testing.T) {
+		var gotRequest graphQLRequest
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&gotRequest); err != nil {
+				t.Errorf("decoding request body: %v", err)
+			}
+			w.Write([]byte(`{"data": {"books": [{
+				"id": 427578,
+				"title": "Project Hail Mary",
+				"subtitle": "A Novel",
+				"release_year": 2021,
+				"slug": "project-hail-mary",
+				"contributions": [{"author": {"name": "Andy Weir"}}],
+				"default_ebook_edition": {"id": 30405492}
+			}]}}`))
+		}))
+		defer server.Close()
+
+		client := NewClient("test-token")
+		client.endpoint = server.URL
+
+		book, err := client.GetBook(427578)
+		if err != nil {
+			t.Fatalf("GetBook() error = %v", err)
+		}
+
+		if gotRequest.Variables["id"] != float64(427578) {
+			t.Errorf("variables = %v, want id = 427578", gotRequest.Variables)
+		}
+		want := Book{
+			ID:          427578,
+			Title:       "Project Hail Mary",
+			Subtitle:    "A Novel",
+			AuthorNames: []string{"Andy Weir"},
+			ReleaseYear: 2021,
+			Slug:        "project-hail-mary",
+			HasEbook:    true,
+		}
+		if !reflect.DeepEqual(book, want) {
+			t.Errorf("book = %+v, want %+v", book, want)
+		}
+	})
+
+	t.Run("no ebook edition", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"data": {"books": [{
+				"id": 510288,
+				"title": "Summary of Project Hail Mary",
+				"subtitle": null,
+				"release_year": null,
+				"slug": "summary-of-project-hail-mary",
+				"contributions": [],
+				"default_ebook_edition": null
+			}]}}`))
+		}))
+		defer server.Close()
+
+		client := NewClient("test-token")
+		client.endpoint = server.URL
+
+		book, err := client.GetBook(510288)
+		if err != nil {
+			t.Fatalf("GetBook() error = %v", err)
+		}
+		if book.HasEbook {
+			t.Error("HasEbook = true, want false")
+		}
+		if book.Subtitle != "" || book.ReleaseYear != 0 || len(book.AuthorNames) != 0 {
+			t.Errorf("book = %+v, want empty subtitle, year 0 and no authors", book)
+		}
+	})
+
+	t.Run("unknown id", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"data": {"books": []}}`))
+		}))
+		defer server.Close()
+
+		client := NewClient("test-token")
+		client.endpoint = server.URL
+
+		_, err := client.GetBook(999999999)
+		if !errors.Is(err, ErrBookNotFound) {
+			t.Errorf("GetBook() error = %v, want ErrBookNotFound", err)
+		}
+	})
+
+	t.Run("request fails", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusUnauthorized)
+		}))
+		defer server.Close()
+
+		client := NewClient("test-token")
+		client.endpoint = server.URL
+
+		_, err := client.GetBook(427578)
+		if err == nil {
+			t.Fatal("GetBook() error = nil, want an error")
+		}
+		if errors.Is(err, ErrBookNotFound) {
+			t.Errorf("GetBook() error = %v, should not be ErrBookNotFound", err)
+		}
+	})
 }

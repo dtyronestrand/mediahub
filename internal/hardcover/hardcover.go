@@ -113,7 +113,7 @@ func (c *Client) SearchBooks(searchTerm string) ([]Book, error) {
 	return books, nil
 }
 
-var ErrBookNotFOund = errors.New("book not found")
+var ErrBookNotFound = errors.New("book not found")
 
 const getBookQuery = `query GetBook($id: Int!) {
 books(where: {id: {_eq: $id}}, limit: 1) {
@@ -157,7 +157,7 @@ func (c *Client) GetBook(bookID int) (Book, error) {
 		return Book{}, fmt.Errorf("getting book %d: %w", bookID, err)
 	}
 	if len(data.Books) == 0 {
-		return Book{}, fmt.Errorf("boo %d: %w", bookID, ErrBookNotFOund)
+		return Book{}, fmt.Errorf("book %d: %w", bookID, ErrBookNotFound)
 	}
 
 	record := data.Books[0]
