@@ -616,4 +616,92 @@ func TestGrabEpisode(t *testing.T) {
 			t.Errorf("response leaks the apikey: %s", rec.Body.String())
 		}
 	})
+
+	tests := []struct {
+		name       string
+		path       string
+		searcher   *stubEpisodeSearcher
+		downloader *stubDownloader
+		before     func(t *testing.T, lib *library.Library)
+		wantStatus int
+	}{
+		{
+			name:       "invalid season",
+			path:       "/api/shows/1396/seasons/five/episodes/2/grab",
+			searcher:   &stubEpisodeSearcher{},
+			downloader: &stubDownloader{},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "show not in library",
+			path:       "/api/shows/9999/seasons/1/episodes/1/grab",
+			searcher:   &stubEpisodeSearcher{},
+			downloader: &stubDownloader{},
+			wantStatus: http.StatusNotFound,
+		},
+		{
+			name:       "no acceptable release",
+			path:       "/api/shows/1396/seasons/5/episodes/2/grab",
+			searcher:   &stubEpisodeSearcher{},
+			downloader: &stubDownloader{},
+			wantStatus: http.StatusNotFound,
+		},
+		{
+			name:       "already downloading",
+			path:       "/api/shows/1396/seasons/5/episodes/2/grab",
+			searcher:   &stubEpisodeSearcher{results: []indexer.SearchResult{release}},
+			downloader: &stubDownloader{},
+			before: func(t *testing.T, lib *library.Library) {
+				if _, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+					ShowTMDBID:    1396,
+					SeasonNumber:  5,
+					EpisodeNumber: 2,
+					ReleaseTitle:  "Breaking.Bad.S05E02.1080p.WEB-OLD",
+					GUID:          "guid-old",
+					Quality:       "WEBDL-1080p",
+					SizeBytes:     1,
+				}); err != nil {
+					t.Fatalf("lib.AddEpisodeDownload() error = %v", err)
+				}
+			},
+			wantStatus: http.StatusConflict,
+		},
+		{
+			name:       "qBittorrent fails",
+			path:       "/api/shows/1396/seasons/5/episodes/2/grab",
+			searcher:   &stubEpisodeSearcher{results: []indexer.SearchResult{release}},
+			downloader: &stubDownloader{addErr: errors.New("connection refused")},
+			wantStatus: http.StatusBadGateway,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			lib := openBreakingBad(t)
+			if test.before != nil {
+				test.before(t, lib)
+			}
+			server := NewServer(lib, nil, nil)
+			server.EnableEpisodeGrabbing(test.searcher, test.downloader)
+
+			rec := postGrab(server, test.path)
+
+			if rec.Code != test.wantStatus {
+				t.Errorf("status = %d, want %d; body = %s", rec.Code, test.wantStatus, rec.Body.String())
+			}
+			if strings.Contains(rec.Body.String(), "SECRET") {
+				t.Errorf("response leaks the apikey: %s", rec.Body.String())
+			}
+		})
+	}
+	t.Run("not configured", func(t *testing.T) {
+		lib := openBreakingBad(t)
+		server := NewServer(lib, nil, nil)
+
+		rec := postGrab(server, "/api/shows/1396/seasons/5/episodes/2/grab")
+
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
+		}
+	})
 }
