@@ -26,23 +26,24 @@
       </button>
     </form>
     <Loader v-if="searching" />
-    <p v-else-if="error">Error: {{ error }}</p>
-    <p v-else-if="results.length === 0 && searchedFor">
+    <p v-else-if="error" class="message message-error">Error: {{ error }}</p>
+    <p v-else-if="results.length === 0 && searchedFor" class="message">
       No results found for "{{ searchedFor }}"
     </p>
-    <ul v-else-if="results.length > 0">
+    <ul v-else-if="results.length > 0" class="search-results">
       <li v-for="result in results" :key="result.tmdbId" class="search-result">
-        {{ result.title }}
-        <template v-if="result.year !== 0">({{ result.year }})</template>
-        <span
-          v-if="result.inLibrary"
-          class="status-badge lc-caption status-in-library"
-        >
+        <span class="result-title">
+          {{ result.title }}
+          <template v-if="result.year !== 0">({{ result.year }})</template>
+        </span>
+        <span v-if="result.inLibrary" class="status-badge">
           In Library
         </span>
         <button
           v-else
           type="button"
+          class="add-button"
+          :class="{ 'is-busy': addingId === result.tmdbId }"
           @click="addResult(result)"
           :disabled="addingId !== null"
         >
@@ -50,7 +51,7 @@
         </button>
       </li>
     </ul>
-    <p v-if="addError">{{ addError }}</p>
+    <p v-if="addError" class="message message-error">{{ addError }}</p>
   </div>
 </template>
 
@@ -121,56 +122,44 @@ function onEscape() {
 </script>
 
 <style scoped>
-.search-result {
-  color: var(--ink);
-}
+/* Nemesis Blue. Needs the design system's tokens and the Antonio font. */
 
-.status-badge {
-  display: inline-block;
-  padding: 3px var(--space-3);
-  border-radius: var(--radius-pill);
-  color: var(--ink-on-color);
-  text-transform: uppercase;
-  margin-left: var(--space-2);
-}
-
-.status-in-library {
-  background: var(--signal-ok);
-}
-
+/* Search bar: midnight cap, black field between evening bars, flat-side button */
 .search {
   display: flex;
   align-items: stretch;
-  gap: var(--space-1);
+  gap: 0.35rem;
   width: 100%;
-  min-height: var(--control-height);
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  letter-spacing: 0.6rem;
-  padding: var(--space-4);
+  height: var(--flatside-height);
+}
+
+.search::before {
+  content: "";
+  flex: 0 0 2rem;
+  background-color: var(--midnight);
+  border-radius: var(--radius-flatside) 0 0 var(--radius-flatside);
 }
 
 .search-input {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  padding: 0 var(--space-4);
+  padding: 0 0.75rem;
   border: 0;
-  border-block: 0.375rem solid var(--nav-a);
-  border-radius: var(--radius-none);
-  background: var(--surface-100);
-  color: var(--ink);
+  border-block: 0.35rem solid var(--evening);
+  border-radius: 0;
+  background-color: var(--black);
+  color: var(--moonbeam);
   font: inherit;
   font-size: 1.25rem;
-  letter-spacing: inherit;
-  text-transform: inherit;
+  line-height: 1.2;
+  text-transform: uppercase;
   -webkit-appearance: none;
   appearance: none;
-  transition: border-color 150ms ease;
 }
 
 .search-input::placeholder {
-  color: var(--ink-muted);
+  color: var(--font-color);
   opacity: 1;
 }
 
@@ -181,97 +170,189 @@ function onEscape() {
 }
 
 .search-input:focus {
-  outline: none;
-  border-color: var(--nav-c);
-}
-
-.search-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: 3px solid var(--moonbeam);
+  outline-offset: 3px;
 }
 
 .search-input:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: var(--smoke-glass);
 }
 
-/* Right endcap button: rounded on the right, text bottom-right */
-.search-button {
+/* Buttons: black bold capitals, set bottom right */
+.search-button,
+.add-button {
   display: flex;
   flex: 0 0 auto;
   align-items: flex-end;
   justify-content: flex-end;
-  min-width: 8rem;
   margin: 0;
-  padding: 0 var(--space-6) 0.35rem var(--space-4);
   border: 0;
-  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
-  background: var(--frame);
-  color: var(--ink-on-color);
+  background-color: var(--button-color);
+  color: var(--black);
   font: inherit;
-  font-size: 1.125rem;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  line-height: 1;
+  font-weight: bold;
+  line-height: 1.175;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: background-color 150ms ease;
 }
 
-.search-button:hover:not(:disabled):not(.is-busy) {
-  background: var(--nav-c);
+.search-button {
+  min-width: 8rem;
+  padding: 0 1rem 0.5rem;
+  border-radius: 0 var(--radius-flatside) var(--radius-flatside) 0;
 }
 
-.search-button:active:not(:disabled):not(.is-busy) {
-  background: var(--nav-b);
+.search-button:hover,
+.add-button:hover {
+  filter: brightness(115%);
 }
 
-.search-button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.search-button:active,
+.add-button:active {
+  filter: brightness(85%);
 }
 
-.search-button:disabled:not(.is-busy) {
+.search-button:focus-visible,
+.add-button:focus-visible {
+  outline: 3px solid var(--moonbeam);
+  outline-offset: 3px;
+}
+
+.search-button:disabled,
+.add-button:disabled {
   cursor: not-allowed;
-  background: var(--surface-300);
+  filter: none;
 }
 
-/* Busy: blinking "SCANNING" panel */
-.search-button.is-busy {
+.search-button:disabled:not(.is-busy),
+.add-button:disabled:not(.is-busy) {
+  opacity: var(--smoke-glass);
+}
+
+/* Busy: hard-cut blink */
+.search-button.is-busy,
+.add-button.is-busy {
   cursor: progress;
-  animation: lcars-blink 1s steps(2, jump-none) infinite;
+  animation: busy-blink 1s steps(2, jump-none) infinite;
 }
 
-@keyframes lcars-blink {
+@keyframes busy-blink {
   from {
-    background: var(--frame);
+    background-color: var(--button-color);
   }
   to {
-    background: var(--signal-info);
+    background-color: var(--moonbeam);
   }
 }
 
-/* Narrow screens: tighten the endcap so the field keeps room */
-@media (max-width: 30rem) {
+/* Status lines */
+.message {
+  margin-block: var(--block-space);
+  color: var(--font-color);
+  text-transform: uppercase;
+}
+
+.message-error {
+  color: var(--tangerine);
+}
+
+/* Results */
+.search-results {
+  display: grid;
+  gap: 0.6rem;
+  margin: var(--block-space) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-result {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--font-color);
+}
+
+.search-result::before {
+  content: "";
+  flex: 0 0 34px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: var(--evening);
+}
+
+.result-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* The badge and the Add button share one footprint so the column lines up */
+.add-button,
+.status-badge {
+  width: 7rem;
+  height: 2.25rem;
+  padding: 0 1.1rem 0.35rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.875rem;
+}
+
+.status-badge {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  justify-content: flex-end;
+  background-color: var(--lawn);
+  color: var(--black);
+  font-weight: bold;
+  line-height: 1.175;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Narrow screens: tighten the ends so the field keeps room */
+@media (width <= 540px) {
+  .search {
+    height: 3rem;
+  }
+  .search::before {
+    flex-basis: 1.25rem;
+  }
+  .search-input {
+    padding-inline: 0.5rem;
+    font-size: 1rem;
+  }
   .search-button {
     min-width: 0;
-    padding-right: var(--space-4);
+    padding-left: 0.75rem;
+  }
+  .search-result {
+    gap: 0.5rem;
+  }
+  .search-result::before {
+    flex-basis: 20px;
+    height: 12px;
+  }
+  .add-button,
+  .status-badge {
+    width: 6rem;
+    padding-inline: 0.9rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .search-input,
-  .search-button {
-    transition: none;
-  }
-  .search-button.is-busy {
+  .search-button.is-busy,
+  .add-button.is-busy {
     animation: none;
-    background: var(--signal-info);
   }
 }
 
 /* Windows High Contrast / forced colors: keep segment edges visible */
 @media (forced-colors: active) {
-  .search-button {
+  .search-button,
+  .add-button,
+  .status-badge {
     border: 1px solid CanvasText;
   }
 }

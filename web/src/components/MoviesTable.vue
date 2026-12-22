@@ -1,6 +1,6 @@
 <template>
-  <div class="movies-table-wrapper">
-    <table class="movies-table">
+  <div class="lcars-table-wrapper">
+    <table class="lcars-table">
       <thead>
         <tr
           v-for="headerGroup in table.getHeaderGroups()"
@@ -10,7 +10,6 @@
             v-for="header in headerGroup.headers"
             :key="header.id"
             :colspan="header.colSpan"
-            class="lc-caption"
           >
             <FlexRender v-if="!header.isPlaceholder" :header="header" />
           </th>
@@ -18,7 +17,7 @@
       </thead>
       <tbody>
         <tr v-for="row in table.getRowModel().rows" :key="row.id">
-          <td v-for="cell in row.getAllCells()" :key="cell.id" class="lc-data">
+          <td v-for="cell in row.getAllCells()" :key="cell.id">
             <FlexRender :cell="cell" />
           </td>
         </tr>
@@ -59,11 +58,7 @@ const columns = columnHelper.columns([
       return h(
         "span",
         {
-          class: [
-            "status-badge",
-            "lc-caption",
-            isOnDisk ? "status-on-disk" : "status-missing",
-          ],
+          class: ["status-pill", isOnDisk ? "is-ok" : "is-attention"],
         },
         status,
       );
@@ -91,63 +86,3 @@ const table = useTable({
   getRowId: (row: Movie) => String(row.tmdbId),
 });
 </script>
-
-<style scoped>
-.movies-table-wrapper {
-  width: 100%;
-  overflow-x: auto;
-}
-
-.movies-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: var(--space-1);
-  background: var(--ground);
-}
-
-.movies-table th {
-  background: var(--nav-c);
-  color: var(--ink-on-color);
-  text-transform: uppercase;
-  text-align: left;
-  padding: var(--space-2) var(--space-3);
-}
-
-.movies-table th:first-child {
-  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
-  padding-left: var(--space-6);
-}
-
-.movies-table th:last-child {
-  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
-  padding-right: var(--space-6);
-}
-
-.movies-table td {
-  background: var(--surface-100);
-  color: var(--ink);
-  height: var(--row-height);
-  padding: 0 var(--space-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.movies-table tbody tr:hover td {
-  background: var(--surface-200);
-}
-
-.movies-table :deep(.status-badge) {
-  display: inline-block;
-  padding: 3px var(--space-3);
-  border-radius: var(--radius-pill);
-  color: var(--ink-on-color);
-  text-transform: uppercase;
-}
-
-.movies-table :deep(.status-on-disk) {
-  background: var(--signal-ok);
-}
-
-.movies-table :deep(.status-missing) {
-  background: var(--signal-danger);
-}
-</style>

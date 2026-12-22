@@ -1,28 +1,32 @@
 <template>
-   <section class="show-detail">
-    <button type="button" @click="emit('close')">
-        <X/>
-    </button>
-<Loader v-if="loading"/>
-<p v-else-if="error">Couldn't load show: {{ error }}</p>
-<template v-else-if="show">
-    <h3>{{ show.title }} ({{ show.year }})</h3>
-    <p v-if="show.seasons.length === 0">No episodes yet</p>
-    <ul v-else>
-        <li v-for="season in show.seasons" :key="season.seasonNumber">
-            {{ seasonLabel(season.seasonNumber) }}:
-            {{ onDiskCount(season) }} of {{ season.episodes.length}} on disk }}
+  <section class="show-detail" aria-labelledby="show-detail-title">
+    <div class="detail-head">
+      <div class="lcars-text-bar">
+        <h2 id="show-detail-title">{{ show ? `${show.title} (${show.year})` : "Show detail" }}</h2>
+      </div>
+      <button type="button" class="close-button" @click="emit('close')">Close</button>
+    </div>
+    <Loader v-if="loading" />
+    <p v-else-if="error" class="status-line is-error">Show not loaded: {{ error }}</p>
+    <template v-else-if="show">
+      <p v-if="show.seasons.length === 0" class="status-line">No episodes yet</p>
+      <ul v-else class="lcars-list">
+        <li
+          v-for="season in show.seasons"
+          :key="season.seasonNumber"
+          :class="isComplete(season) ? 'bullet-lawn' : 'bullet-tangerine'"
+        >
+          {{ seasonLine(season) }}
         </li>
-    </ul>
-</template>
-</section>
+      </ul>
+    </template>
+  </section>
 </template>
 
 <script setup lang="ts">
 import {ref, watch} from "vue";
 import {fetchShow} from "@/api";
 import type {Season, ShowDetail} from "@/api";
-import {X} from 'lucide-vue-next';
 import Loader from "./Loader.vue";
 
 const props = defineProps<{
@@ -57,15 +61,70 @@ function seasonLabel(seasonNumber: number): string {
 }
 
 function onDiskCount(season: Season): number {
-    return season.episodes.filter((episodes) => episodes.file !== null).length;
+    return season.episodes.filter((episode) => episode.file !== null).length;
+}
+
+function seasonLine(season: Season): string {
+    const line = `${seasonLabel(season.seasonNumber)} • ${onDiskCount(season)} of ${season.episodes.length} on disk`;
+    return isComplete(season) ? `${line}, complete` : line;
+}
+
+function isComplete(season: Season): boolean {
+    return season.episodes.length > 0 && onDiskCount(season) === season.episodes.length;
 }
 
 </script>
 
 <style scoped>
-.show-detail {
-    color: var(--ink);
-    padding: var(--space-4);
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
+.detail-head .lcars-text-bar {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Small pill in the bar's line; black bold label at bottom right */
+.close-button {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 7rem;
+  height: 40px;
+  padding: 0 1.1rem 0.35rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--button-color);
+  color: var(--black);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: bold;
+  line-height: 1.175;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.close-button:hover {
+  filter: brightness(115%);
+}
+
+.close-button:active {
+  filter: brightness(85%);
+}
+
+.close-button:focus-visible {
+  outline: 3px solid var(--moonbeam);
+  outline-offset: 3px;
+}
+
+/* The text bar must hold one line: clip long titles */
+.detail-head h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 </style>

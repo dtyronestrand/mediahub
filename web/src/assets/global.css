@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Antonio:wght@400;600&display=swap");
 @import "tailwindcss";
 /* LCARS Media Console — generated from tokens.json */
 :root {
@@ -211,6 +210,7 @@ body {
   padding-top: 10px;
   padding-left: 5px;
   background-color: var(--black);
+  width: 100%;
   font-family: "Antonio", "Arial Narrow", "Avenir Next Condensed", sans-serif;
   font-weight: 400;
   line-height: 1.5;
@@ -2335,6 +2335,11 @@ footer {
 .flatside-button-wrapper button,
 .flatside-button {
   justify-content: flex-end;
+}
+
+#app {
+  flex: 1;
+  min-width: 0;
 }
 
 /* The source removes button outlines; this restores a visible keyboard focus. */

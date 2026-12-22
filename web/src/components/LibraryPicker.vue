@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 const libraries = [
   { name: 'Movies', detail: 'Films and collections', to: '/movies', side: 'start' },
   { name: 'TV', detail: 'Series, seasons and episodes', to: '/tv', side: 'end' },
@@ -29,7 +29,7 @@ const libraries = [
 }
 
 ul {
-  --choice-height: clamp(220px, 27cqi, 380px);
+  --choice-height: clamp(110px, 13.5cqi, 190px);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
@@ -58,12 +58,12 @@ ul {
   flex-direction: column;
   justify-content: flex-end;
   align-items: flex-end;
-  padding: 1rem;
+  padding: 0.75rem;
   text-align: right;
 }
 
 .name {
-  font-size: min(10.5cqi, 9rem);
+  font-size: min(5.25cqi, 4.5rem);
   line-height: 1;
   margin-bottom: 0.35rem;
 }
@@ -102,7 +102,7 @@ ul {
 /* Narrow: stack the halves, both capped on the open right side. */
 @container (width <= 760px) {
   ul {
-    --choice-height: 150px;
+    --choice-height: 75px;
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -116,11 +116,11 @@ ul {
   }
 
   .body {
-    padding: 0.75rem;
+    padding: 0.5rem 0.75rem;
   }
 
   .name {
-    font-size: min(20cqi, 4rem);
+    font-size: min(10cqi, 2rem);
   }
 
   .detail {

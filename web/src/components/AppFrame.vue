@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import DataCascade from './DataCascade.vue'
 import SidebarNav from './SidebarNav.vue'
 </script>
