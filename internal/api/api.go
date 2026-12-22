@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/decision"
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/quality"
@@ -83,6 +84,8 @@ type Server struct {
 	movieLibrary    *library.Library
 	fetcher         movieFetcher
 	mux             *http.ServeMux
+	episodeSearcher grab.Searcher
+	downloader      grab.Adder
 }
 
 type addMovieRequest struct {
@@ -107,12 +110,19 @@ func NewServer(movieLibrary *library.Library, fetcher movieFetcher, searcher rel
 	s.mux.HandleFunc("POST /api/shows", s.handleAddShow)
 	s.mux.HandleFunc("GET /api/shows/{tmdbId}", s.handleGetShow)
 	s.mux.HandleFunc("GET /api/episode-downloads", s.handleListEpisodeDownloads)
+	s.mux.HandleFunc("POST /api/shows/{tmdbId}/seasons/{season}/episodes/{episode}/grab", s.handleGrabEpisode)
 	return s
+}
+
+func (s *Server) EnableEpisodeGrabbing(searcher grab.Searcher, downloader grab.Adder) {
+	s.episodeSearcher = searcher
+	s.downloader = downloader
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
+
 func (s *Server) handleDeleteMovie(w http.ResponseWriter, r *http.Request) {
 	// Extract the TMDB ID from the URL path
 	tmdbIDStr := r.PathValue("tmdbId")

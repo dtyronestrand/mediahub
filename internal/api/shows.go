@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
@@ -248,6 +249,18 @@ type episodeDownloadResponse struct {
 	GrabbedAt     time.Time `json:"grabbedAt"`
 }
 
+func toEpisodeDownloadResponse(download library.EpisodeDownload) episodeDownloadResponse {
+	return episodeDownloadResponse{
+		ID:            download.ID,
+		ShowTMDBID:    download.ShowTMDBID,
+		SeasonNumber:  download.SeasonNumber,
+		EpisodeNumber: download.EpisodeNumber,
+		ReleaseTitle:  download.ReleaseTitle,
+		Quality:       download.Quality,
+		SizeBytes:     download.SizeBytes,
+		GrabbedAt:     download.GrabbedAt,
+	}
+}
 func (s *Server) handleListEpisodeDownloads(w http.ResponseWriter, r *http.Request) {
 	downloads, err := s.movieLibrary.ActiveEpisodeDownloads()
 	if err != nil {
@@ -257,21 +270,58 @@ func (s *Server) handleListEpisodeDownloads(w http.ResponseWriter, r *http.Reque
 	}
 	response := make([]episodeDownloadResponse, 0, len(downloads))
 	for _, download := range downloads {
-		response = append(response, episodeDownloadResponse{
-			ID:            download.ID,
-			ShowTMDBID:    download.ShowTMDBID,
-			SeasonNumber:  download.SeasonNumber,
-			EpisodeNumber: download.EpisodeNumber,
-			ReleaseTitle:  download.ReleaseTitle,
-			Quality:       download.Quality,
-			SizeBytes:     download.SizeBytes,
-			GrabbedAt:     download.GrabbedAt,
-		})
+		response = append(response, toEpisodeDownloadResponse(download))
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+
+func (s *Server) handleGrabEpisode(w http.ResponseWriter, r *http.Request) {
+	if s.episodeSearcher == nil || s.downloader == nil {
+		http.Error(w, "Episode grabbing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	showTMDBID, err := strconv.Atoi(r.PathValue("tmdbId"))
+	if err != nil {
+		http.Error(w, "Invalid TMDB ID", http.StatusBadRequest)
+		return
+	}
+	season, err := strconv.Atoi(r.PathValue("season"))
+	if err != nil {
+		http.Error(w, "Invalid season number", http.StatusBadRequest)
+		return
+	}
+	episode, err := strconv.Atoi(r.PathValue("episode"))
+	if err != nil {
+		http.Error(w, "Invalid episode number", http.StatusBadRequest)
+		return
+	}
+	result, err := grab.Episode(s.movieLibrary, s.episodeSearcher, s.downloader, showTMDBID, season, episode)
+
+	var already *grab.AlreadyDownloadingError
+	var noRelease *grab.NoAcceptableReleaseError
+	switch {
+	case errors.Is(err, library.ErrShowNotFound):
+		http.Error(w, "show not found", http.StatusNotFound)
+		return
+	case errors.As(err, &already):
+		http.Error(w, "Already downloading: "+already.ReleaseTitle, http.StatusConflict)
+		return
+	case errors.As(err, &noRelease):
+		http.Error(w, "No acceptable release found", http.StatusNotFound)
+		return
+	case err != nil:
+		log.Printf("grabbing episode: %v", err)
+		http.Error(w, "Grab failed", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	if err := json.NewEncoder(w).Encode(toEpisodeDownloadResponse(result.Download)); err != nil {
 		log.Printf("writing response: %v", err)
 	}
 }
