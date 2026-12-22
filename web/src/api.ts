@@ -186,3 +186,21 @@ export interface DownloadRow {
   sizeBytes: number;
   grabbedAt: string;
 }
+
+export async function grabEpisode (
+  showTmdbId: number,
+  seasonNumber: number,
+  episodeNumber: number
+): Promise<EpisodeDownload>{
+  const response = await fetch(
+    `/api/shows/${showTmdbId}/seasons/${seasonNumber}/episodes/${episodeNumber}/grab`,
+    {
+      method: "POST",
+    }
+  )
+  if(!response.ok) {
+    const message = (await response.text()).trim();
+    throw new Error(message ||`Grab failed: ${response.status} ${response.statusText}`)
+  }
+  return (await response.json()) as EpisodeDownload;
+}
