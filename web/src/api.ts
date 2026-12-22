@@ -159,3 +159,30 @@ export async function fetchShow(tmdbId: number): Promise<ShowDetail> {
   }
   return (await response.json()) as ShowDetail;
 }
+
+export interface EpisodeDownload {
+  id: number;
+  showTmdbId: number;
+  seasonNumber: number;
+  episodeNumber: number;
+  releaseTitle: string;
+  quality: string;
+  sizeBytes: number;
+  grabbedAt: string;
+}
+
+export async function fetchEpisodeDownloads(): Promise<EpisodeDownload[]> {
+  const response = await fetch("/api/episode-downloads")
+  if(!response.ok) {
+    throw new Error(`Loading episode downloads failed: ${response.status} ${response.statusText}`)
+  }
+  return (await response.json()) as EpisodeDownload[]
+}
+
+export interface DownloadRow {
+  id: number;
+  releaseTitle: string;
+  quality: string;
+  sizeBytes: number;
+  grabbedAt: string;
+}

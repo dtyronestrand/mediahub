@@ -26,53 +26,71 @@
   </section>
 </template>
 
-<script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+<script setup lang="ts" generic="T extends DownloadRow">
+import { computed, onMounted, onUnmounted, ref, type Ref } from "vue";
 import {
   FlexRender,
   createColumnHelper,
   tableFeatures,
   useTable,
 } from "@tanstack/vue-table";
-import { fetchDownloads, type Download } from "@/api";
+import type {DownloadRow} from "@/api";
 import { formatSize } from "@/format";
+
+const props = defineProps<{
+  load: ()=> Promise<T[]>;
+  labelHeader?: string;
+  label?: (download: T) => string;
+}>();
 
 const emit = defineEmits<{
     finished: []
 }>();
 
-const downloads = ref<Download[]>([]);
+const downloads = ref<T[]>([]) as Ref<T[]>
+
 const error = ref<string | null>(null);
 let timerId: ReturnType<typeof setInterval> | undefined = undefined;
 let requestInFlight = false;
 
 const features = tableFeatures({});
-const columnHelper = createColumnHelper<typeof features, Download>();
+const columnHelper = createColumnHelper<typeof features, T>();
 
-const columns = columnHelper.columns([
-  columnHelper.accessor("releaseTitle", {
+const sharedColumns = columnHelper.columns([
+  columnHelper.accessor((row)=>row.releaseTitle, {
     header: "Release Title",
     cell: (info) => info.getValue(),
   }),
-  columnHelper.accessor("quality", {
+  columnHelper.accessor((row)=>row.quality, {
     header: "Quality",
     cell: (info) => info.getValue(),
   }),
-  columnHelper.accessor("sizeBytes", {
+  columnHelper.accessor((row)=>row.sizeBytes, {
     header: "Size",
     cell: (info) => formatSize(info.getValue()),
   }),
-  columnHelper.accessor("grabbedAt", {
+  columnHelper.accessor((row)=>row.grabbedAt, {
     header: "Grabbed",
     cell: (info) => new Date(info.getValue()).toLocaleString(),
   }),
 ]);
+const label =props.label;
+const columns = label
+? columnHelper.columns([
+  columnHelper.accessor((row)=>label(row), {
+    id: "label",
+    header: props.labelHeader ?? "Item",
+    cell: (info) => info.getValue(),
+  }),
+  ...sharedColumns,
+])
+: columnHelper.columns(sharedColumns);
 
 const table = useTable({
   features,
   data: computed(() => downloads.value),
   columns,
-  getRowId: (row: Download) => String(row.id),
+  getRowId: (row: T) => String(row.id),
 });
 
 async function loadDownloads() {
@@ -81,7 +99,7 @@ async function loadDownloads() {
   }
   requestInFlight = true;
   try {
-    const latest: Download[] = await fetchDownloads();
+    const latest: T[] = await props.load();
     const latestIds: Set<number> = new Set(latest.map((download) => download.id));
         const someFinished: boolean = downloads.value.some( (download) => !latestIds.has(download.id),);
 
