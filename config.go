@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/caarlos0/env/v11"
+	"github.com/dtyronestrand/mediahub/internal/hardcover"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/qbittorrent"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
@@ -21,6 +22,7 @@ type Config struct {
 	QBittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
 	MoviesPath          string `env:"MOVIES_PATH"`
 	TVPath              string `env:"TV_PATH"`
+	HardcoverToken      string `env:"HARDCOVER_TOKEN"`
 }
 
 func getConfig() (Config, error) {
@@ -54,6 +56,16 @@ func newTMDBClient() (*tmdb.Client, error) {
 	return tmdb.NewClient(cfg.TMDBToken), nil
 }
 
+func newHardcoverClient() (*hardcover.Client, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.HardcoverToken == "" {
+		return nil, errors.New("HARDCOVER_TOKEN environment variable is not set")
+	}
+	return hardcover.NewClient(cfg.HardcoverToken), nil
+}
 func newIndexerClient() (*indexer.Client, error) {
 	cfg, err := getConfig()
 	if err != nil {
