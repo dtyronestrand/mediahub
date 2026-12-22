@@ -18,7 +18,7 @@
         >
         <details>
             <summary>{{ seasonLine(season) }}</summary>
-            <SeasonEpisodes :episodes="season.episodes" :seasonNumber="season.seasonNumber" />
+            <SeasonEpisodes :show-tmdb-id="show.tmdbId" :episodes="season.episodes" :seasonNumber="season.seasonNumber" />
         </details>
         </li>
       </ul>
