@@ -287,7 +287,7 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 	}
 	routes := http.NewServeMux()
 	routes.Handle("/api/", server)
-	routes.Handle("/", http.FileServer(http.Dir(webFolder)))
+	routes.Handle("/", spaHandler(webFolder))
 	httpServer := &http.Server{
 		Addr:    address,
 		Handler: routes,
