@@ -99,58 +99,24 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSea
 }
 
 func cmdGrabEpisode(out io.Writer, lib *library.Library, searcher episodeSearcher, downloader torrentAdder, showTMDBID, season, episode int) error {
-	show, err := lib.GetShow(showTMDBID)
-	if err != nil {
-		if errors.Is(err, library.ErrShowNotFound) {
-			return fmt.Errorf("show %d not in library", showTMDBID)
-		}
-		return fmt.Errorf("getting show from library: %w", err)
-	}
-	query := show.EpisodeSearchQuery(season, episode)
-	active, found, err := lib.ActiveEpisodeDownload(showTMDBID, season, episode)
-	if err != nil {
-		return fmt.Errorf("checking for active downloads: %w", err)
-	}
-	if found {
-		fmt.Fprintf(out, "%s is already downloading: %s\n", query, active.ReleaseTitle)
+	result, err := grab.Episode(lib, searcher, downloader, showTMDBID, season, episode)
+
+	var already *grab.AlreadyDownloadingError
+	var noRelease *grab.NoAcceptableReleaseError
+	switch {
+	case errors.Is(err, library.ErrShowNotFound):
+		return fmt.Errorf("show %d not in library", showTMDBID)
+	case errors.As(err, &already):
+		fmt.Fprintf(out, "%s is already downloading: %s\n", already.Query, already.ReleaseTitle)
 		return nil
-	}
-
-	results, err := searcher.SearchTV(query)
-	if err != nil {
-		return fmt.Errorf("searching for releases: %w", err)
-	}
-	candidates := decision.NewCandidates(results)
-	profile := quality.DefaultProfile()
-	rules := decision.EpisodeRules(show, season, episode, profile, decision.DefaultEpisodeLimits())
-	decisions := decision.Evaluate(candidates, rules)
-
-	best, ok := decision.Best(decisions)
-	if !ok {
-		fmt.Fprintf(out, "No acceptable release found for %s\n", query)
+	case errors.As(err, &noRelease):
+		fmt.Fprintf(out, "No acceptable release found for %s\n", noRelease.Query)
 		return nil
-	}
-	if err := downloader.Login(); err != nil {
-		return fmt.Errorf("logging in to qbittorrent: %w", err)
-	}
-	err = downloader.AddTorrent(best.Candidate.Result.DownloadURL, downloadCategory, grab.EpisodeTag(showTMDBID, season, episode))
-	if err != nil {
-		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.Title, err)
+	case err != nil:
+		return err
 	}
 
-	_, err = lib.AddEpisodeDownload(library.EpisodeDownload{
-		ShowTMDBID:    showTMDBID,
-		SeasonNumber:  season,
-		EpisodeNumber: episode,
-		ReleaseTitle:  best.Candidate.Result.Title,
-		GUID:          best.Candidate.Result.GUID,
-		Quality:       best.Candidate.Quality.String(),
-		SizeBytes:     best.Candidate.Result.SizeBytes,
-	})
-	if err != nil {
-		return fmt.Errorf("recording episode download: %w", err)
-	}
-	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(best.Candidate))
+	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(result.Candidate))
 	return nil
 }
 
