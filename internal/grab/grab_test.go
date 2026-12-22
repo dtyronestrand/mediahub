@@ -1,6 +1,10 @@
 package grab
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/dtyronestrand/mediahub/internal/indexer"
+)
 
 func TestEpisodeTag(t *testing.T) {
 	tests := []struct {
@@ -22,4 +26,40 @@ func TestEpisodeTag(t *testing.T) {
 			}
 		})
 	}
+}
+
+type stubSearcher struct {
+	results   []indexer.SearchResult
+	err       error
+	calls     int
+	lastQuery string
+}
+
+func (s *stubSearcher) SearchTV(query string) ([]indexer.SearchResult, error) {
+	s.calls++
+	s.lastQuery = query
+	return s.results, s.err
+}
+
+type stubAdder struct {
+	loginErr     error
+	addErr       error
+	loginCalls   int
+	addCalls     int
+	lastURL      string
+	lastCategory string
+	lastTag      string
+}
+
+func (s *stubAdder) Login() error {
+	s.loginCalls++
+	return s.loginErr
+}
+
+func (s *stubAdder) AddTorrent(downloadURL, category, tag string) error {
+	s.addCalls++
+	s.lastURL = downloadURL
+	s.lastCategory = category
+	s.lastTag = tag
+	return s.addErr
 }
