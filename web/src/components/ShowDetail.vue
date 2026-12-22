@@ -16,7 +16,10 @@
           :key="season.seasonNumber"
           :class="isComplete(season) ? 'bullet-lawn' : 'bullet-tangerine'"
         >
-          {{ seasonLine(season) }}
+        <details>
+            <summary>{{ seasonLine(season) }}</summary>
+            <SeasonEpisodes :episodes="season.episodes" :seasonNumber="season.seasonNumber" />
+        </details>
         </li>
       </ul>
     </template>
@@ -28,7 +31,7 @@ import {ref, watch} from "vue";
 import {fetchShow} from "@/api";
 import type {Season, ShowDetail} from "@/api";
 import Loader from "./Loader.vue";
-
+import SeasonEpisodes from "./SeasonEpisodes.vue";
 const props = defineProps<{
     tmdbId: number;
 }>();
@@ -76,6 +79,15 @@ function isComplete(season: Season): boolean {
 </script>
 
 <style scoped>
+.lcars-list summary {
+    cursor: pointer;
+}
+
+.lcars-list summary:focus-visible {
+    outline: 3px solid var(--moonbeam);
+    outline-offset: 3px;
+}
+
 .detail-head {
   display: flex;
   align-items: center;

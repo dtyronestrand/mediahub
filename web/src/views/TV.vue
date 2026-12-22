@@ -13,12 +13,11 @@
     <ShowDetail v-if="selectedShowId !== null" :tmdb-id="selectedShowId" @close="selectedShowId = null"/>
 </template>
 <script setup lang="ts">
-import { onMounted, ref, watch} from "vue";
+import { onMounted, ref} from "vue";
 import { fetchShows, searchShows, addShow } from "@/api";
 import type { Show } from "@/api";
 import TitleSearch from "@/components/TitleSearch.vue";
 import ShowsTable from "@/components/ShowsTable.vue";
-import DownloadPanel from "@/components/DownloadPanel.vue";
 import ShowDetail from "@/components/ShowDetail.vue";
 import Loader from "@/components/Loader.vue";
 
