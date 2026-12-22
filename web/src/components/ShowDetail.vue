@@ -6,7 +6,7 @@
       </div>
       <button type="button" class="close-button" @click="emit('close')">Close</button>
     </div>
-    <Loader v-if="loading" />
+    <Loader v-if="loading && show === null" />
     <p v-else-if="error" class="status-line is-error">Show not loaded: {{ error }}</p>
     <template v-else-if="show">
       <p v-if="show.seasons.length === 0" class="status-line">No episodes yet</p>
@@ -34,6 +34,7 @@ import Loader from "./Loader.vue";
 import SeasonEpisodes from "./SeasonEpisodes.vue";
 const props = defineProps<{
     tmdbId: number;
+    refreshKey?: number;
 }>();
 
 const emit = defineEmits<{
@@ -57,7 +58,14 @@ async function loadShow(tmdbId: number) {
     }
 }
 
-watch(() => props.tmdbId, loadShow, { immediate: true });
+watch(
+    () => [props.tmdbId, props.refreshKey] as const, 
+    ([tmdbId], previous) => {
+    if (previous === undefined || previous[0] !== tmdbId) {
+        show.value = null;
+    }
+    loadShow(tmdbId);
+}, { immediate: true })
 
 function seasonLabel(seasonNumber: number): string {
     return seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`;

@@ -12,3 +12,9 @@ export function formatSize(bytes: number): string {
   }
   return `${value.toFixed(1)} ${units[unitIndex]}`;
 }
+
+export function formatEpisodeCode(seasonNumber: number, episodeNumber: number): string {
+  const season = String(seasonNumber).padStart(2, "0");
+  const episode = String(episodeNumber).padStart(2, "0");
+  return `S${season}E${episode}`;
+}
