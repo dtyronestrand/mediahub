@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
@@ -527,6 +528,92 @@ func TestListEpisodeDownloads(t *testing.T) {
 		}
 		if body := strings.TrimSpace(rec.Body.String()); body != "[]" {
 			t.Errorf("body = %q, want %q", body, "[]")
+		}
+	})
+}
+
+type stubEpisodeSearcher struct {
+	results []indexer.SearchResult
+	err     error
+}
+
+func (s *stubEpisodeSearcher) SearchTV(query string) ([]indexer.SearchResult, error) {
+	return s.results, s.err
+}
+
+type stubDownloader struct {
+	addErr   error
+	addCalls int
+}
+
+func (s *stubDownloader) Login() error {
+	return nil
+}
+
+func (s *stubDownloader) AddTorrent(downloadURL, category, tag string) error {
+	s.addCalls++
+	return s.addErr
+}
+
+func TestGrabEpisode(t *testing.T) {
+	release := indexer.SearchResult{
+		Title:       "Breaking.Bad.S05E02.720p.HDTV.x264-ORENJI",
+		GUID:        "https://indexer.example/details/2?apikey=SECRET",
+		SizeBytes:   1_200_000_000,
+		Seeders:     12,
+		DownloadURL: "https://indexer.example/download/2?apikey=SECRET",
+	}
+
+	openBreakingBad := func(t *testing.T) *library.Library {
+		t.Helper()
+		lib := openTestLibrary(t)
+		episodes := []library.Episode{
+			{SeasonNumber: 5, EpisodeNumber: 2, Title: "Madrigal", Monitored: true},
+		}
+		if err := lib.AddShow(library.Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, episodes); err != nil {
+			t.Fatalf("lib.AddShow() error = %v", err)
+		}
+		return lib
+	}
+
+	postGrab := func(server *Server, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		return rec
+	}
+	t.Run("grabs the episode and returns the download", func(t *testing.T) {
+		lib := openBreakingBad(t)
+		downloader := &stubDownloader{}
+		server := NewServer(lib, nil, nil)
+		server.EnableEpisodeGrabbing(&stubEpisodeSearcher{results: []indexer.SearchResult{release}}, downloader)
+
+		rec := postGrab(server, "/api/shows/1396/seasons/5/episodes/2/grab")
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusCreated, rec.Body.String())
+		}
+		var got episodeDownloadResponse
+		if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if got.ID == 0 || got.ShowTMDBID != 1396 || got.SeasonNumber != 5 || got.EpisodeNumber != 2 || got.ReleaseTitle != release.Title {
+			t.Errorf("response = %+v, want the S05E02 download", got)
+		}
+		if downloader.addCalls != 1 {
+			t.Errorf("AddTorrent calls = %d, want 1", downloader.addCalls)
+		}
+	})
+
+	t.Run("response never contains the apikey", func(t *testing.T) {
+		lib := openBreakingBad(t)
+		server := NewServer(lib, nil, nil)
+		server.EnableEpisodeGrabbing(&stubEpisodeSearcher{results: []indexer.SearchResult{release}}, &stubDownloader{})
+
+		rec := postGrab(server, "/api/shows/1396/seasons/5/episodes/2/grab")
+
+		if strings.Contains(rec.Body.String(), "SECRET") {
+			t.Errorf("response leaks the apikey: %s", rec.Body.String())
 		}
 	})
 }
