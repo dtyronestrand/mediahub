@@ -2,12 +2,16 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/hardcover"
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
 
@@ -61,6 +65,103 @@ func TestListBooks(t *testing.T) {
 
 		if strings.TrimSpace(rec.Body.String()) != "[]" {
 			t.Errorf("body = %q, want []", rec.Body.String())
+		}
+	})
+}
+
+type stubBookCatalog struct {
+	results   []hardcover.Book
+	books     map[int]hardcover.Book
+	err       error
+	lastQuery string
+}
+
+func (s *stubBookCatalog) SearchBooks(searchTerm string) ([]hardcover.Book, error) {
+	s.lastQuery = searchTerm
+	return s.results, s.err
+}
+
+func (s *stubBookCatalog) GetBook(bookID int) (hardcover.Book, error) {
+	if s.err != nil {
+		return hardcover.Book{}, s.err
+	}
+	book, ok := s.books[bookID]
+	if !ok {
+		return hardcover.Book{}, fmt.Errorf("book %d: %w", bookID, hardcover.ErrBookNotFound)
+	}
+	return book, nil
+}
+
+func TestSearchBooks(t *testing.T) {
+	searchBooks := func(server *Server, query string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/books/search?q="+url.QueryEscape(query), nil))
+		return rec
+	}
+
+	t.Run("returns results marked if already in the library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.AddBook(library.Book{HardcoverID: 427578, Title: "Project Hail Mary", Slug: "project-hail-mary"}); err != nil {
+			t.Fatalf("AddBook() error = %v", err)
+		}
+		catalog := &stubBookCatalog{results: []hardcover.Book{
+			{ID: 427578, Title: "Project Hail Mary", Subtitle: "A Novel", AuthorNames: []string{"Andy Weir"}, ReleaseYear: 2021, HasEbook: true},
+			{ID: 1, Title: "Project Hail Mary: A Summary"},
+		}}
+		server := NewServer(lib, nil, nil)
+		server.EnableBookCatalog(catalog)
+
+		rec := searchBooks(server, "project hail mary")
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if catalog.lastQuery != "project hail mary" {
+			t.Errorf("searched for %q, want %q", catalog.lastQuery, "project hail mary")
+		}
+		var got []bookSearchResultResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if len(got) != 2 {
+			t.Fatalf("got %d results, want 2", len(got))
+		}
+		if !got[0].InLibrary || !got[0].HasEbook || got[0].Subtitle != "A Novel" || got[0].Authors[0] != "Andy Weir" {
+			t.Errorf("got[0] = %+v, want Project Hail Mary in library with an ebook", got[0])
+		}
+		if got[1].InLibrary || got[1].Authors == nil {
+			t.Errorf("got[1] = %+v, want not in library with an empty authors list", got[1])
+		}
+	})
+
+	t.Run("missing query", func(t *testing.T) {
+		server := NewServer(openTestLibrary(t), nil, nil)
+		server.EnableBookCatalog(&stubBookCatalog{})
+
+		if rec := searchBooks(server, "  "); rec.Code != http.StatusBadRequest {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+		}
+	})
+
+	t.Run("Hardcover fails", func(t *testing.T) {
+		server := NewServer(openTestLibrary(t), nil, nil)
+		server.EnableBookCatalog(&stubBookCatalog{err: errors.New("request failed with status: 401 Unauthorized")})
+
+		rec := searchBooks(server, "anything")
+
+		if rec.Code != http.StatusBadGateway {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadGateway)
+		}
+		if strings.Contains(rec.Body.String(), "401") {
+			t.Errorf("body = %q, want the generic message only", rec.Body.String())
+		}
+	})
+
+	t.Run("not configured", func(t *testing.T) {
+		rec := searchBooks(NewServer(openTestLibrary(t), nil, nil), "anything")
+
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
 		}
 	})
 }
