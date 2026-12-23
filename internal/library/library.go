@@ -19,6 +19,7 @@ var (
 	ErrShowNotFound              = errors.New("show not found")
 	ErrEpisodeAlreadyDownloading = errors.New("episode is already downloading")
 	ErrBookAlreadyExists         = errors.New("book already exists")
+	ErrBookNotFound              = errors.New("book not found")
 )
 
 type Library struct {

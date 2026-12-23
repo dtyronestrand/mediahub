@@ -1,6 +1,7 @@
 package library
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -74,4 +75,67 @@ func (l *Library) AddBook(book Book) error {
 		return fmt.Errorf("committing book %d: %w", book.HardcoverID, err)
 	}
 	return nil
+}
+
+func (l *Library) GetBook(hardcoverID int) (Book, error) {
+	var book Book
+	err := l.database.QueryRow(
+		"SELECT hardcover_id, title, subtitle, year, slug, added_at, monitored FROM books WHERE hardcover_id = ?",
+		hardcoverID,
+	).Scan(&book.HardcoverID, &book.Title, &book.Subtitle, &book.Year, &book.Slug, &book.AddedOn, &book.Monitored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Book{}, fmt.Errorf("book %d: %w", hardcoverID, ErrBookNotFound)
+	}
+	if err != nil {
+		return Book{}, fmt.Errorf("getting book %d: %w", hardcoverID, err)
+	}
+
+	book.Authors, err = l.bookAuthors(hardcoverID)
+	if err != nil {
+		return Book{}, err
+	}
+	return book, nil
+}
+
+func (l *Library) allBookAuthors() (map[int][]string, error) {
+	rows, err := l.database.Query("SELECT book_hardcover_id, name FROM book_authors ORDER BY book_hardcover_id, position")
+	if err != nil {
+		return nil, fmt.Errorf("querying book authors: %w", err)
+	}
+	defer rows.Close()
+
+	authors := make(map[int][]string)
+	for rows.Next() {
+		var bookID int
+		var name string
+		if err := rows.Scan(&bookID, &name); err != nil {
+			return nil, fmt.Errorf("scanning book author: %w", err)
+		}
+		authors[bookID] = append(authors[bookID], name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating book authors: %w", err)
+	}
+	return authors, nil
+}
+
+func (l *Library) bookAuthors(hardcoverID int) ([]string, error) {
+	rows, err := l.database.Query("SELECT name FROM book_authors WHERE book_hardcover_id = ? ORDER BY position", hardcoverID)
+	if err != nil {
+		return nil, fmt.Errorf("querying authors of book %d: %w", hardcoverID, err)
+	}
+	defer rows.Close()
+
+	var authors []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scanning author of book %d: %w", hardcoverID, err)
+		}
+		authors = append(authors, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating authors of book %d: %w", hardcoverID, err)
+	}
+	return authors, nil
 }
