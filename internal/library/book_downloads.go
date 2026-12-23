@@ -61,8 +61,8 @@ func (l *Library) AddBookDownload(download BookDownload) (BookDownload, error) {
 }
 
 const selectBookDownloadColumns = `
-"SELECT id, book_hardcover_id, release_title, guid, size_bytes, status, grabbed_at
-FROM book_downloads"`
+SELECT id, book_hardcover_id, release_title, guid, size_bytes, status, grabbed_at
+FROM book_downloads`
 
 func scanBookDownload(row interface{ Scan(...any) error }) (BookDownload, error) {
 	var download BookDownload
