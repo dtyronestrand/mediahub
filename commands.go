@@ -186,7 +186,7 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
 
 	decisions := decision.Evaluate(candidates, rules)
-	heading := fmt.Sprintf("%s (%d)", movie.Title, movie.Year)
+	heading := fmt.Sprintf("%s (%d) [profile: %s]", movie.Title, movie.Year, profile.Name)
 	printReleaseDecisions(out, heading, decisions, formatCandidate)
 	return nil
 }
