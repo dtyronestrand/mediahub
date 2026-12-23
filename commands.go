@@ -265,16 +265,26 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		if showsFolderErr != nil {
 			log.Printf("episode importing disabled: %v", showsFolderErr)
 		}
+		booksFolder, booksFolderErr := booksPath()
+		if booksFolderErr != nil {
+			log.Printf("book importing disabled: %v", booksFolderErr)
+		}
 		go monitorDownloads(ctx, downloadCheckInterval, func() {
 			logDownloadCheck(lib, downloader, libraryFolder)
 			if showsFolderErr == nil {
 				logEpisodeDownloadCheck(lib, downloader, showsFolder)
+			}
+			if booksFolderErr == nil {
+				logBookDownloadCheck(lib, downloader, booksFolder)
 			}
 		})
 		log.Printf("checking downloads every %s, importing to %s", downloadCheckInterval, libraryFolder)
 
 		if showsFolderErr == nil {
 			log.Printf("importing episodes to %s", showsFolder)
+		}
+		if booksFolderErr == nil {
+			log.Printf("importing books to %s", booksFolder)
 		}
 	}
 	switch {
