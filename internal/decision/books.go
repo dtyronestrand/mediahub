@@ -42,7 +42,7 @@ func HasEbookFormat(formats []string) Rule {
 	}
 }
 
-var wordCleaner = strings.NewReplacer("&", " and ", "'", "", "'", "")
+var wordCleaner = strings.NewReplacer("&", " and ", "'", "", "’", "")
 
 func words(text string) string {
 	text = strings.ToLower(wordCleaner.Replace(text))
