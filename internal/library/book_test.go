@@ -2,6 +2,7 @@ package library
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -86,6 +87,101 @@ func TestAddBook(t *testing.T) {
 		}
 		if count != 0 {
 			t.Errorf("books rows = %d, want 0 (the transaction should have rolled back)", count)
+		}
+	})
+}
+
+func TestGetBook(t *testing.T) {
+	t.Run("returns the book with its authors", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		addedOn := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+		want := Book{
+			HardcoverID: 12345,
+			Title:       "Good Omens",
+			Subtitle:    "The Nice and Accurate Prophecies of Agnes Nutter, Witch",
+			Authors:     []string{"Terry Pratchett", "Neil Gaiman"},
+			Year:        1990,
+			Slug:        "good-omens",
+			AddedOn:     addedOn,
+			Monitored:   true,
+		}
+		if err := lib.AddBook(want); err != nil {
+			t.Fatalf("AddBook() error = %v", err)
+		}
+
+		got, err := lib.GetBook(12345)
+		if err != nil {
+			t.Fatalf("GetBook() error = %v", err)
+		}
+		if !got.AddedOn.Equal(want.AddedOn) {
+			t.Errorf("AddedOn = %v, want %v", got.AddedOn, want.AddedOn)
+		}
+		got.AddedOn = want.AddedOn
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("GetBook() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("unknown book", func(t *testing.T) {
+		lib := openTestLibrary(t)
+
+		_, err := lib.GetBook(999)
+
+		if !errors.Is(err, ErrBookNotFound) {
+			t.Errorf("GetBook() error = %v, want ErrBookNotFound", err)
+		}
+	})
+}
+
+func TestListBooks(t *testing.T) {
+	t.Run("lists books by title, each with its own authors", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		books := []Book{
+			{HardcoverID: 427578, Title: "Project Hail Mary", Authors: []string{"Andy Weir"}, Year: 2021, Slug: "project-hail-mary"},
+			{HardcoverID: 12345, Title: "Good Omens", Authors: []string{"Terry Pratchett", "Neil Gaiman"}, Year: 1990, Slug: "good-omens"},
+			{HardcoverID: 1, Title: "Anonymous Pamphlet", Slug: "anonymous-pamphlet"},
+		}
+		for _, book := range books {
+			if err := lib.AddBook(book); err != nil {
+				t.Fatalf("AddBook(%q) error = %v", book.Title, err)
+			}
+		}
+
+		got, err := lib.ListBooks()
+		if err != nil {
+			t.Fatalf("ListBooks() error = %v", err)
+		}
+
+		if len(got) != 3 {
+			t.Fatalf("ListBooks() returned %d books, want 3", len(got))
+		}
+		wantTitles := []string{"Anonymous Pamphlet", "Good Omens", "Project Hail Mary"}
+		for i, title := range wantTitles {
+			if got[i].Title != title {
+				t.Errorf("book %d title = %q, want %q", i, got[i].Title, title)
+			}
+		}
+		if len(got[0].Authors) != 0 {
+			t.Errorf("Anonymous Pamphlet authors = %v, want none", got[0].Authors)
+		}
+		if !reflect.DeepEqual(got[1].Authors, []string{"Terry Pratchett", "Neil Gaiman"}) {
+			t.Errorf("Good Omens authors = %v, want [Terry Pratchett Neil Gaiman]", got[1].Authors)
+		}
+		if !reflect.DeepEqual(got[2].Authors, []string{"Andy Weir"}) {
+			t.Errorf("Project Hail Mary authors = %v, want [Andy Weir]", got[2].Authors)
+		}
+	})
+
+	t.Run("empty library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+
+		got, err := lib.ListBooks()
+
+		if err != nil {
+			t.Fatalf("ListBooks() error = %v", err)
+		}
+		if len(got) != 0 {
+			t.Errorf("ListBooks() = %v, want none", got)
 		}
 	})
 }
