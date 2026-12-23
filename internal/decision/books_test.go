@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/dtyronestrand/mediahub/internal/indexer"
+	"github.com/dtyronestrand/mediahub/internal/library"
 )
 
 func bookCandidate(name string) Candidate {
@@ -78,5 +79,34 @@ func TestHasEbookFormat(t *testing.T) {
 				t.Errorf("HasEbookFormat() on %q = %q, want rejected = %v", test.releaseName, reason, test.wantReject)
 			}
 		})
+	}
+}
+
+func TestBookRules(t *testing.T) {
+	book := library.Book{Title: "Project Hail Mary", Authors: []string{"Andy Weir"}}
+	rules := BookRules(book, DefaultBookLimits())
+	candidates := []Candidate{
+		{Result: indexer.SearchResult{Title: "Project Hail Mary by Andy Weir EPUB", SizeBytes: 9 * 1024 * 1024, Seeders: 120}},
+		{Result: indexer.SearchResult{Title: "Project Hail Mary by Andy Weir AZW3", SizeBytes: 4 * 1024 * 1024, Seeders: 128}},
+		{Result: indexer.SearchResult{Title: "Project Hail Mary by Andy Weir PDF", SizeBytes: 12 * 1024 * 1024, Seeders: 300}},
+		{Result: indexer.SearchResult{Title: "The Martian by Andy Weir EPUB", SizeBytes: 3 * 1024 * 1024, Seeders: 90}},
+		{Result: indexer.SearchResult{Title: "Project Hail Mary by Andy Weir EPUB", SizeBytes: 9 * 1024 * 1024, Seeders: 0}},
+	}
+
+	decisions := Evaluate(candidates, rules)
+
+	wantAccepted := []bool{true, true, false, false, false}
+	for i, d := range decisions {
+		if d.Accepted() != wantAccepted[i] {
+			t.Errorf("%q (%d seeders) accepted = %v, want %v (rejections: %v)", d.Candidate.Result.Title, d.Candidate.Result.Seeders, d.Accepted(), wantAccepted[i], d.Rejections)
+		}
+	}
+
+	best, ok := Best(decisions)
+	if !ok {
+		t.Fatal("Best() found nothing, want the AZW3 release")
+	}
+	if best.Candidate.Result.Title != "Project Hail Mary by Andy Weir AZW3" {
+		t.Errorf("Best() = %q, want the AZW3 release (most seeders)", best.Candidate.Result.Title)
 	}
 }

@@ -4,7 +4,27 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/dtyronestrand/mediahub/internal/library"
 )
+
+func DefaultBookLimits() Limits {
+	return Limits{
+		MinimumSizeBytes: 50 * 1024,
+		MaximumSizeBytes: 200 * 1024 * 1024,
+		MinimumSeeders:   1,
+	}
+}
+
+func BookRules(book library.Book, limits Limits) []Rule {
+	return []Rule{
+		NameContainsTitle(book.Title),
+		NameContainsAuthor(book.Authors),
+		HasEbookFormat(EbookFormats),
+		MinimumSeeders(limits.MinimumSeeders),
+		SizeWithin(limits.MinimumSizeBytes, limits.MaximumSizeBytes),
+	}
+}
 
 func NameContainsTitle(title string) Rule {
 	return func(candidate Candidate) string {
