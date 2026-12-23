@@ -118,3 +118,21 @@ func (l *Library) ActiveBookDownloads() ([]BookDownload, error) {
 	}
 	return downloads, nil
 }
+
+func (l *Library) UpdateBookDownloadStatus(id int, status DownloadStatus) error {
+	result, err := l.database.Exec(
+		`UPDATE book_downloads SET status = ? WHERE id = ?`,
+		status, id,
+	)
+	if err != nil {
+		return fmt.Errorf("updating book download status: %w", err)
+	}
+	rowsChanged, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("checking rows affected when updating book download status: %w", err)
+	}
+	if rowsChanged == 0 {
+		return fmt.Errorf("updating status of book download %d: %w", id, ErrDownloadNotFound)
+	}
+	return nil
+}
