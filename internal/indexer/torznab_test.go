@@ -441,3 +441,27 @@ func TestClientSearchTVUsesTVCategory(t *testing.T) {
 		t.Errorf("query param q = %q, want %q", gotQ, "Breaking Bad S01E02")
 	}
 }
+func TestClientSearchBooksUsesEbookCategory(t *testing.T) {
+	var gotCat string
+	var gotQ string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCat = r.URL.Query().Get("cat")
+		gotQ = r.URL.Query().Get("q")
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel></channel></rss>`))
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "test-api-key")
+
+	if _, err := client.SearchBooks("Andy Weir Project Hail Mary"); err != nil {
+		t.Fatalf("SearchBooks() error = %v", err)
+	}
+	if gotCat != "7020" {
+		t.Errorf("query param cat = %q, want %q", gotCat, "7020")
+	}
+	if gotQ != "Andy Weir Project Hail Mary" {
+		t.Errorf("query param q = %q, want %q", gotQ, "Andy Weir Project Hail Mary")
+	}
+}

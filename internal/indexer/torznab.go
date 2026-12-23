@@ -147,6 +147,7 @@ func NewClient(baseURL string, apiKey string) *Client {
 const (
 	categoryMovies = "2000"
 	categoryTV     = "5000"
+	categoryEbooks = "7020"
 )
 
 func (c *Client) Search(query string) ([]SearchResult, error) {
@@ -155,6 +156,10 @@ func (c *Client) Search(query string) ([]SearchResult, error) {
 
 func (c *Client) SearchTV(query string) ([]SearchResult, error) {
 	return c.search(query, categoryTV)
+}
+
+func (c *Client) SearchBooks(query string) ([]SearchResult, error) {
+	return c.search(query, categoryEbooks)
 }
 
 func (c *Client) search(query string, category string) ([]SearchResult, error) {
