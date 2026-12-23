@@ -124,3 +124,49 @@ func TestEpisodeFile(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthorFolder(t *testing.T) {
+	tests := []struct {
+		name    string
+		authors []string
+		want    string
+	}{
+		{"first author only", []string{"Terry Pratchett", "Neil Gaiman"}, "Terry Pratchett"},
+		{"unsafe characters cleaned", []string{"AC/DC"}, "AC+DC"},
+		{"no authors", nil, "Unknown Author"},
+		{"author that cleans to nothing", []string{"???"}, "Unknown Author"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := AuthorFolder(test.authors); got != test.want {
+				t.Errorf("AuthorFolder(%v) = %q, want %q", test.authors, got, test.want)
+			}
+		})
+	}
+}
+
+func TestBookFolder(t *testing.T) {
+	tests := []struct {
+		name  string
+		title string
+		year  int
+		want  string
+	}{
+		{"title and year", "Project Hail Mary", 2021, "Project Hail Mary (2021)"},
+		{"colon replaced", "Dune: Messiah", 1969, "Dune - Messiah (1969)"},
+		{"unknown year", "Anonymous Pamphlet", 0, "Anonymous Pamphlet"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := BookFolder(test.title, test.year); got != test.want {
+				t.Errorf("BookFolder(%q, %d) = %q, want %q", test.title, test.year, got, test.want)
+			}
+		})
+	}
+}
+
+func TestBookFile(t *testing.T) {
+	if got := BookFile("Project Hail Mary", 2021, ".EPUB"); got != "Project Hail Mary (2021).epub" {
+		t.Errorf("BookFile() = %q, want %q", got, "Project Hail Mary (2021).epub")
+	}
+}

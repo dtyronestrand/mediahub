@@ -48,3 +48,27 @@ func EpisodeFile(showTitle string, season int, episode int, qualityName string, 
 	baseName := CleanName(fmt.Sprintf("%s - S%02dE%02d - %s", showTitle, season, episode, qualityName))
 	return baseName + strings.ToLower(extension)
 }
+
+const UnknownAuthor = "Unknown Author"
+
+func AuthorFolder(authors []string) string {
+	if len(authors) == 0 {
+		return UnknownAuthor
+	}
+	name := CleanName(authors[0])
+	if name == "" {
+		return UnknownAuthor
+	}
+	return name
+}
+
+func BookFolder(title string, year int) string {
+	if year == 0 {
+		return CleanName(title)
+	}
+	return CleanName(fmt.Sprintf("%s (%d)", title, year))
+}
+
+func BookFile(title string, year int, extension string) string {
+	return BookFolder(title, year) + strings.ToLower(extension)
+}
