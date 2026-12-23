@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/dtyronestrand/mediahub/internal/decision"
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
@@ -134,4 +135,24 @@ func formatBookCandidate(candidate decision.Candidate) string {
 		humanSize(candidate.Result.SizeBytes),
 		candidate.Result.Seeders,
 	)
+}
+
+func cmdGrabBook(out io.Writer, lib *library.Library, searcher ebookSearcher, downloader torrentAdder, hardcoverID int) error {
+	result, err := grab.Book(lib, searcher, downloader, hardcoverID)
+	var already *grab.AlreadyDownloadingError
+	var noRelease *grab.NoAcceptableReleaseError
+	switch {
+	case errors.Is(err, library.ErrBookNotFound):
+		return fmt.Errorf("book %d not in library", hardcoverID)
+	case errors.As(err, &already):
+		fmt.Fprintf(out, "%s is already downloading: %s\n", already.Query, already.ReleaseTitle)
+		return nil
+	case errors.As(err, &noRelease):
+		fmt.Fprintf(out, "No acceptable release found for %s\n", noRelease.Query)
+		return nil
+	case err != nil:
+		return err
+	}
+	fmt.Fprintf(out, "Sent to qBittorrent: %s\n", formatBookCandidate(result.Candidate))
+	return nil
 }
