@@ -94,7 +94,8 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSea
 	rules := decision.EpisodeRules(show, season, episode, profile, decision.DefaultEpisodeLimits())
 
 	decisions := decision.Evaluate(candidate, rules)
-	printReleaseDecisions(out, query, profile, decisions)
+	heading := fmt.Sprintf("%s [profile: %s]", query, profile.Name)
+	printReleaseDecisions(out, heading, decisions, formatCandidate)
 	return nil
 }
 

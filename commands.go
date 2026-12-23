@@ -186,12 +186,12 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
 
 	decisions := decision.Evaluate(candidates, rules)
-	label := fmt.Sprintf("%s (%d)", movie.Title, movie.Year)
-	printReleaseDecisions(out, label, profile, decisions)
+	heading := fmt.Sprintf("%s (%d)", movie.Title, movie.Year)
+	printReleaseDecisions(out, heading, decisions, formatCandidate)
 	return nil
 }
 
-func printReleaseDecisions(out io.Writer, label string, profile quality.Profile, decisions []decision.Decision) {
+func printReleaseDecisions(out io.Writer, heading string, decisions []decision.Decision, format func(decision.Candidate) string) {
 	accepted := decision.Rank(decisions)
 	var rejected []decision.Decision
 	for _, d := range decisions {
@@ -200,13 +200,13 @@ func printReleaseDecisions(out io.Writer, label string, profile quality.Profile,
 		}
 	}
 
-	fmt.Fprintf(out, "Releases for %s [profile: %s]: %d found, %d accepted, %d rejected\n", label, profile.Name, len(decisions), len(accepted), len(rejected))
+	fmt.Fprintf(out, "Releases for %s: %d found, %d accepted, %d rejected\n", heading, len(decisions), len(accepted), len(rejected))
 
 	if len(accepted) > 0 {
 		fmt.Fprintln(out)
 		fmt.Fprintln(out, "Accepted:")
 		for i, d := range accepted {
-			fmt.Fprintf(out, "%d. %s\n", i+1, formatCandidate(d.Candidate))
+			fmt.Fprintf(out, "%d. %s\n", i+1, format(d.Candidate))
 		}
 	}
 
@@ -214,7 +214,7 @@ func printReleaseDecisions(out io.Writer, label string, profile quality.Profile,
 		fmt.Fprintln(out)
 		fmt.Fprintln(out, "Rejected:")
 		for _, d := range rejected {
-			fmt.Fprintf(out, "- %s\n", formatCandidate(d.Candidate))
+			fmt.Fprintf(out, "- %s\n", format(d.Candidate))
 			for _, reason := range d.Rejections {
 				fmt.Fprintf(out, "  - %s\n", reason)
 			}
@@ -226,7 +226,7 @@ func printReleaseDecisions(out io.Writer, label string, profile quality.Profile,
 		fmt.Fprintln(out, "No acceptable release found.")
 		return
 	}
-	fmt.Fprintf(out, "Best: %s\n", formatCandidate(accepted[0].Candidate))
+	fmt.Fprintf(out, "Best: %s\n", format(accepted[0].Candidate))
 }
 
 func formatCandidate(candidate decision.Candidate) string {

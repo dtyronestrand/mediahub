@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/dtyronestrand/mediahub/internal/decision"
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
@@ -121,9 +122,16 @@ func cmdBookReleases(out io.Writer, lib *library.Library, searcher ebookSearcher
 		fmt.Fprintf(out, "No releases found for %q.\n", query)
 		return nil
 	}
-	fmt.Fprintf(out, "releases for %s: %d found\n", query, len(results))
-	for _, result := range results {
-		fmt.Fprintf(out, "- %s [%s, %d seeders]\n", result.Title, humanSize(result.SizeBytes), result.Seeders)
-	}
+	candidates := decision.NewCandidates(results)
+	rules := decision.BookRules(book, decision.DefaultBookLimits())
+	decisions := decision.Evaluate(candidates, rules)
+	printReleaseDecisions(out, query, decisions, formatBookCandidate)
 	return nil
+}
+func formatBookCandidate(candidate decision.Candidate) string {
+	return fmt.Sprintf("%s | %s | %d seeders",
+		candidate.Result.Title,
+		humanSize(candidate.Result.SizeBytes),
+		candidate.Result.Seeders,
+	)
 }
