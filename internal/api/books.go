@@ -4,10 +4,31 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/hardcover"
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
+
+type bookCatalog interface {
+	SearchBooks(searchTerm string) ([]hardcover.Book, error)
+	GetBook(bookID int) (hardcover.Book, error)
+}
+
+func (s *Server) EnableBookCatalog(catalog bookCatalog) {
+	s.bookCatalog = catalog
+}
+
+type bookSearchResultResponse struct {
+	HardcoverID int      `json:"hardcoverId"`
+	Title       string   `json:"title"`
+	Subtitle    string   `json:"subtitle"`
+	Authors     []string `json:"authors"`
+	Year        int      `json:"year"`
+	HasEbook    bool     `json:"hasEbook"`
+	InLibrary   bool     `json:"inLibrary"`
+}
 
 type bookResponse struct {
 	HardcoverID int       `json:"hardcoverId"`
@@ -57,6 +78,56 @@ func (s *Server) handleListBooks(w http.ResponseWriter, r *http.Request) {
 	response := make([]bookResponse, 0, len(books))
 	for _, book := range books {
 		response = append(response, toBookResponse(book, files))
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+
+func (s *Server) handleSearchBooks(w http.ResponseWriter, r *http.Request) {
+	if s.bookCatalog == nil {
+		http.Error(w, "Book search is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	searchTerm := r.URL.Query().Get("q")
+	if strings.TrimSpace(searchTerm) == "" {
+		http.Error(w, "Missing search query parameter", http.StatusBadRequest)
+		return
+	}
+	found, err := s.bookCatalog.SearchBooks(searchTerm)
+	if err != nil {
+		log.Printf("searching books: %v", err)
+		http.Error(w, "Failed to search books", http.StatusBadGateway)
+		return
+	}
+	savedBooks, err := s.movieLibrary.ListBooks()
+	if err != nil {
+		log.Printf("listing saved books: %v", err)
+		http.Error(w, "Failed to search books", http.StatusInternalServerError)
+		return
+	}
+	savedIDs := make(map[int]bool, len(savedBooks))
+	for _, book := range savedBooks {
+		savedIDs[book.HardcoverID] = true
+	}
+	response := make([]bookSearchResultResponse, 0, len(found))
+	for _, book := range found {
+		authors := book.AuthorNames
+		if authors == nil {
+			authors = []string{}
+		}
+		response = append(response, bookSearchResultResponse{
+			HardcoverID: book.ID,
+			Title:       book.Title,
+			Subtitle:    book.Subtitle,
+			Authors:     authors,
+			Year:        book.ReleaseYear,
+			HasEbook:    book.HasEbook,
+			InLibrary:   savedIDs[book.ID],
+		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")

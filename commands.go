@@ -295,6 +295,13 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 	default:
 		server.EnableEpisodeGrabbing(indexerClient, downloader)
 	}
+
+	bookClient, bookClientErr := newHardcoverClient()
+	if bookClientErr != nil {
+		log.Printf("book seaarch disabled: %v", bookClientErr)
+	} else {
+		server.EnableBookCatalog(bookClient)
+	}
 	routes := http.NewServeMux()
 	routes.Handle("/api/", server)
 	routes.Handle("/", spaHandler(webFolder))
