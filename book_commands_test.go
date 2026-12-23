@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
+	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
 
@@ -229,6 +230,91 @@ func TestCmdListBooks(t *testing.T) {
 		}
 		if out.String() != "No books in the library.\n" {
 			t.Errorf("output = %q, want %q", out.String(), "No books in the library.\n")
+		}
+	})
+}
+
+type fakeEbookSearcher struct {
+	results   []indexer.SearchResult
+	err       error
+	lastQuery string
+}
+
+func (f *fakeEbookSearcher) SearchBooks(query string) ([]indexer.SearchResult, error) {
+	f.lastQuery = query
+	return f.results, f.err
+}
+
+func TestCmdBookReleases(t *testing.T) {
+	projectHailMary := library.Book{HardcoverID: 427578, Title: "Project Hail Mary", Authors: []string{"Andy Weir"}, Year: 2021, Slug: "project-hail-mary"}
+	libraryWithBook := func(t *testing.T) *library.Library {
+		t.Helper()
+		lib := openTestLibrary(t)
+		if err := lib.AddBook(projectHailMary); err != nil {
+			t.Fatalf("AddBook() error = %v", err)
+		}
+		return lib
+	}
+
+	t.Run("prints accepted, rejected with reasons, and best", func(t *testing.T) {
+		lib := libraryWithBook(t)
+		searcher := &fakeEbookSearcher{results: []indexer.SearchResult{
+			{Title: "Project Hail Mary by Andy Weir EPUB", SizeBytes: 9 * 1024 * 1024, Seeders: 410, DownloadURL: "http://indexer/download?apikey=SECRET"},
+			{Title: "Project Hail Mary by Andy Weir PDF", SizeBytes: 12 * 1024 * 1024, Seeders: 300, DownloadURL: "http://indexer/download?apikey=SECRET"},
+		}}
+
+		var out strings.Builder
+		if err := cmdBookReleases(&out, lib, searcher, 427578); err != nil {
+			t.Fatalf("cmdBookReleases() error = %v", err)
+		}
+
+		if searcher.lastQuery != "Andy Weir Project Hail Mary" {
+			t.Errorf("search query = %q, want %q", searcher.lastQuery, "Andy Weir Project Hail Mary")
+		}
+		want := "Releases for Andy Weir Project Hail Mary: 2 found, 1 accepted, 1 rejected\n" +
+			"\n" +
+			"Accepted:\n" +
+			"1. Project Hail Mary by Andy Weir EPUB | 9.0 MB | 410 seeders\n" +
+			"\n" +
+			"Rejected:\n" +
+			"- Project Hail Mary by Andy Weir PDF | 12.0 MB | 300 seeders\n" +
+			"  - no ebook format in release name (looked for epub, azw3, mobi)\n" +
+			"\n" +
+			"Best: Project Hail Mary by Andy Weir EPUB | 9.0 MB | 410 seeders\n"
+		if out.String() != want {
+			t.Errorf("output =\n%s\nwant:\n%s", out.String(), want)
+		}
+		if strings.Contains(out.String(), "SECRET") {
+			t.Error("output contains the indexer API key")
+		}
+	})
+
+	t.Run("book not in library", func(t *testing.T) {
+		err := cmdBookReleases(&strings.Builder{}, openTestLibrary(t), &fakeEbookSearcher{}, 999)
+
+		if err == nil || err.Error() != "book 999 not in library" {
+			t.Errorf("cmdBookReleases() error = %v, want %q", err, "book 999 not in library")
+		}
+	})
+
+	t.Run("no releases found", func(t *testing.T) {
+		var out strings.Builder
+		if err := cmdBookReleases(&out, libraryWithBook(t), &fakeEbookSearcher{}, 427578); err != nil {
+			t.Fatalf("cmdBookReleases() error = %v", err)
+		}
+
+		if !strings.HasPrefix(out.String(), "No releases found for") {
+			t.Errorf("output = %q, want it to start with %q", out.String(), "No releases found for")
+		}
+	})
+
+	t.Run("indexer fails", func(t *testing.T) {
+		indexerErr := errors.New("search request failed with status: 500 Internal Server Error")
+
+		err := cmdBookReleases(&strings.Builder{}, libraryWithBook(t), &fakeEbookSearcher{err: indexerErr}, 427578)
+
+		if !errors.Is(err, indexerErr) {
+			t.Errorf("cmdBookReleases() error = %v, want it to wrap %v", err, indexerErr)
 		}
 	})
 }
