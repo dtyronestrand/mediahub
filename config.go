@@ -23,6 +23,7 @@ type Config struct {
 	MoviesPath          string `env:"MOVIES_PATH"`
 	TVPath              string `env:"TV_PATH"`
 	HardcoverToken      string `env:"HARDCOVER_TOKEN"`
+	BooksPath           string `env:"BOOKS_PATH"`
 }
 
 func getConfig() (Config, error) {
@@ -108,4 +109,15 @@ func tvPath() (string, error) {
 		return "", errors.New("TV_PATH environment variable must be set")
 	}
 	return cfg.TVPath, nil
+}
+
+func booksPath() (string, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return "", err
+	}
+	if cfg.BooksPath == "" {
+		return "", errors.New("BOOKS_PATH environment variable must be set")
+	}
+	return cfg.BooksPath, nil
 }
