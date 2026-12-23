@@ -165,3 +165,10 @@ func (l *Library) bookAuthors(hardcoverID int) ([]string, error) {
 	}
 	return authors, nil
 }
+
+func (b Book) SearchQuery() string {
+	if len(b.Authors) == 0 {
+		return b.Title
+	}
+	return b.Authors[0] + " " + b.Title
+}

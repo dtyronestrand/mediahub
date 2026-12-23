@@ -42,6 +42,7 @@ func run() error {
 	var searchBook string
 	var addBook int
 	var listBooks bool
+	var bookReleases int
 
 	flag.IntVar(&releases, "releases", 0, "TMDB ID of a movie to fetch releases for")
 	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
@@ -67,6 +68,8 @@ func run() error {
 	flag.StringVar(&searchBook, "search-book", "", "Search for a book title using the Hardcover API")
 	flag.IntVar(&addBook, "add-book", 0, "Add a book to the library by Hardcover ID")
 	flag.BoolVar(&listBooks, "list-books", false, "List all books in the library")
+	flag.IntVar(&bookReleases, "book-releases", 0, "Hardcover ID of a book to fetch releases for")
+
 	flag.Parse()
 
 	if parseName != "" {
@@ -110,6 +113,12 @@ func run() error {
 			return err
 		}
 		return cmdAddBook(os.Stdout, lib, client, addBook)
+	case bookReleases != 0:
+		searcher, err := newIndexerClient()
+		if err != nil {
+			return fmt.Errorf("creating indexer client: %w", err)
+		}
+		return cmdBookReleases(os.Stdout, lib, searcher, bookReleases)
 	case searchBook != "":
 		client, err := newHardcoverClient()
 		if err != nil {

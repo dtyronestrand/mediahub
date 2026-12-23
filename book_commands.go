@@ -7,11 +7,16 @@ import (
 	"strings"
 
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
+	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
 
 type bookSearcher interface {
 	SearchBooks(searchTerm string) ([]hardcover.Book, error)
+}
+
+type ebookSearcher interface {
+	SearchBooks(query string) ([]indexer.SearchResult, error)
 }
 
 type bookFetcher interface {
@@ -96,4 +101,29 @@ func describeBook(book library.Book) string {
 		fmt.Fprintf(&text, " by %s", strings.Join(book.Authors, ", "))
 	}
 	return text.String()
+}
+
+func cmdBookReleases(out io.Writer, lib *library.Library, searcher ebookSearcher, hardcoverID int) error {
+	book, err := lib.GetBook(hardcoverID)
+	if err != nil {
+		if errors.Is(err, library.ErrBookNotFound) {
+			return fmt.Errorf("book %d not in library", hardcoverID)
+		}
+		return fmt.Errorf("getting book from library: %w", err)
+	}
+
+	query := book.SearchQuery()
+	results, err := searcher.SearchBooks(query)
+	if err != nil {
+		return fmt.Errorf("searching for releases: %w", err)
+	}
+	if len(results) == 0 {
+		fmt.Fprintf(out, "No releases found for %q.\n", query)
+		return nil
+	}
+	fmt.Fprintf(out, "releases for %s: %d found\n", query, len(results))
+	for _, result := range results {
+		fmt.Fprintf(out, "- %s [%s, %d seeders]\n", result.Title, humanSize(result.SizeBytes), result.Seeders)
+	}
+	return nil
 }
