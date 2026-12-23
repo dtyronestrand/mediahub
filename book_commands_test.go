@@ -318,3 +318,94 @@ func TestCmdBookReleases(t *testing.T) {
 		}
 	})
 }
+
+func TestCmdGrabBook(t *testing.T) {
+	projectHailMary := library.Book{HardcoverID: 427578, Title: "Project Hail Mary", Authors: []string{"Andy Weir"}, Year: 2021, Slug: "project-hail-mary"}
+	epub := indexer.SearchResult{
+		Title:       "Project Hail Mary by Andy Weir EPUB",
+		GUID:        "guid-epub",
+		DownloadURL: "http://prowlarr/download?apikey=SECRET",
+		SizeBytes:   9 * 1024 * 1024,
+		Seeders:     147,
+	}
+	libraryWithBook := func(t *testing.T) *library.Library {
+		t.Helper()
+		lib := openTestLibrary(t)
+		if err := lib.AddBook(projectHailMary); err != nil {
+			t.Fatalf("AddBook() error = %v", err)
+		}
+		return lib
+	}
+
+	t.Run("sends the best release", func(t *testing.T) {
+		lib := libraryWithBook(t)
+		downloader := &stubTorrentAdder{}
+
+		var out strings.Builder
+		if err := cmdGrabBook(&out, lib, &fakeEbookSearcher{results: []indexer.SearchResult{epub}}, downloader, 427578); err != nil {
+			t.Fatalf("cmdGrabBook() error = %v", err)
+		}
+
+		want := "Sent to qBittorrent: Project Hail Mary by Andy Weir EPUB | 9.0 MB | 147 seeders\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
+		}
+		if downloader.lastTag != "book-427578" {
+			t.Errorf("tag = %q, want %q", downloader.lastTag, "book-427578")
+		}
+		if strings.Contains(out.String(), "SECRET") {
+			t.Error("output contains the indexer API key")
+		}
+	})
+
+	t.Run("already downloading prints a message, not an error", func(t *testing.T) {
+		lib := libraryWithBook(t)
+		searcher := &fakeEbookSearcher{results: []indexer.SearchResult{epub}}
+		if err := cmdGrabBook(&strings.Builder{}, lib, searcher, &stubTorrentAdder{}, 427578); err != nil {
+			t.Fatalf("first cmdGrabBook() error = %v", err)
+		}
+
+		var out strings.Builder
+		if err := cmdGrabBook(&out, lib, searcher, &stubTorrentAdder{}, 427578); err != nil {
+			t.Fatalf("second cmdGrabBook() error = %v, want nil", err)
+		}
+
+		want := "Project Hail Mary is already downloading: Project Hail Mary by Andy Weir EPUB\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("no acceptable release prints a message, not an error", func(t *testing.T) {
+		pdf := epub
+		pdf.Title = "Project Hail Mary by Andy Weir PDF"
+
+		var out strings.Builder
+		if err := cmdGrabBook(&out, libraryWithBook(t), &fakeEbookSearcher{results: []indexer.SearchResult{pdf}}, &stubTorrentAdder{}, 427578); err != nil {
+			t.Fatalf("cmdGrabBook() error = %v, want nil", err)
+		}
+
+		want := "No acceptable release found for Andy Weir Project Hail Mary\n"
+		if out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
+		}
+	})
+
+	t.Run("book not in library", func(t *testing.T) {
+		err := cmdGrabBook(&strings.Builder{}, openTestLibrary(t), &fakeEbookSearcher{}, &stubTorrentAdder{}, 999)
+
+		if err == nil || err.Error() != "book 999 not in library" {
+			t.Errorf("cmdGrabBook() error = %v, want %q", err, "book 999 not in library")
+		}
+	})
+
+	t.Run("qBittorrent not running", func(t *testing.T) {
+		loginErr := errors.New("dial tcp 127.0.0.1:8090: connect: connection refused")
+
+		err := cmdGrabBook(&strings.Builder{}, libraryWithBook(t), &fakeEbookSearcher{results: []indexer.SearchResult{epub}}, &stubTorrentAdder{loginErr: loginErr}, 427578)
+
+		if !errors.Is(err, loginErr) {
+			t.Errorf("cmdGrabBook() error = %v, want it to wrap %v", err, loginErr)
+		}
+	})
+}
