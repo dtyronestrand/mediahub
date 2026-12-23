@@ -20,6 +20,7 @@ var (
 	ErrEpisodeAlreadyDownloading = errors.New("episode is already downloading")
 	ErrBookAlreadyExists         = errors.New("book already exists")
 	ErrBookNotFound              = errors.New("book not found")
+	ErrBookAlreadyDownloading    = errors.New("book is already downloading")
 )
 
 type Library struct {
@@ -104,6 +105,14 @@ func Open(filePath string) (*Library, error) {
 	if _, err = database.Exec(createBookAuthorsTable); err != nil {
 		database.Close()
 		return nil, fmt.Errorf("creating book_authors table: %w", err)
+	}
+	if _, err = database.Exec(createBookDownloadsTable); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating book_downloads table: %w", err)
+	}
+	if _, err = database.Exec(createBookDownloadsActiveIndex); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating book_downloads active index: %w", err)
 	}
 	return &Library{database: database}, nil
 }
