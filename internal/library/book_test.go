@@ -47,6 +47,9 @@ func TestAddBook(t *testing.T) {
 			}
 			authors = append(authors, name)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("iterating authors: %v", err)
+		}
 		if len(authors) != 2 || authors[0] != "Terry Pratchett" || authors[1] != "Neil Gaiman" {
 			t.Errorf("authors = %v, want [Terry Pratchett Neil Gaiman]", authors)
 		}

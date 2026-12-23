@@ -96,7 +96,33 @@ func (l *Library) GetBook(hardcoverID int) (Book, error) {
 	}
 	return book, nil
 }
+func (l *Library) ListBooks() ([]Book, error) {
+	rows, err := l.database.Query("SELECT hardcover_id, title, subtitle, year, slug, added_at, monitored FROM books ORDER BY title")
+	if err != nil {
+		return nil, fmt.Errorf("querying books: %w", err)
+	}
+	defer rows.Close()
 
+	var books []Book
+	for rows.Next() {
+		var book Book
+		if err := rows.Scan(&book.HardcoverID, &book.Title, &book.Subtitle, &book.Year, &book.Slug, &book.AddedOn, &book.Monitored); err != nil {
+			return nil, fmt.Errorf("scanning book: %w", err)
+		}
+		books = append(books, book)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating books: %w", err)
+	}
+	authors, err := l.allBookAuthors()
+	if err != nil {
+		return nil, err
+	}
+	for i := range books {
+		books[i].Authors = authors[books[i].HardcoverID]
+	}
+	return books, nil
+}
 func (l *Library) allBookAuthors() (map[int][]string, error) {
 	rows, err := l.database.Query("SELECT book_hardcover_id, name FROM book_authors ORDER BY book_hardcover_id, position")
 	if err != nil {
