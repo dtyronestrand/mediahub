@@ -55,7 +55,7 @@ func (l *Library) AddBook(book Book) error {
 	)
 	if err != nil {
 		var sqliteErr *sqlite.Error
-		if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT {
+		if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY {
 			return fmt.Errorf("adding book with Hardcover ID %d: %w", book.HardcoverID, ErrBookAlreadyExists)
 		}
 		return fmt.Errorf("adding book: %w", err)
