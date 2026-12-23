@@ -1,6 +1,7 @@
 package library
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -45,8 +46,8 @@ func (l *Library) AddBookDownload(download BookDownload) (BookDownload, error) {
 		download.BookHardcoverID, download.ReleaseTitle, download.GUID, download.SizeBytes, download.Status, download.GrabbedAt,
 	)
 	if err != nil {
-		var sqlitaErr *sqlite.Error
-		if errors.As(err, &sqlitaErr) && sqlitaErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+		var sqliteErr *sqlite.Error
+		if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
 			return BookDownload{}, fmt.Errorf("recording download for book %d: %w", download.BookHardcoverID, ErrBookAlreadyDownloading)
 		}
 		return BookDownload{}, fmt.Errorf("recording book download: %w", err)
@@ -57,4 +58,63 @@ func (l *Library) AddBookDownload(download BookDownload) (BookDownload, error) {
 	}
 	download.ID = int(id)
 	return download, nil
+}
+
+const selectBookDownloadColumns = `
+"SELECT id, book_hardcover_id, release_title, guid, size_bytes, status, grabbed_at
+FROM book_downloads"`
+
+func scanBookDownload(row interface{ Scan(...any) error }) (BookDownload, error) {
+	var download BookDownload
+	err := row.Scan(
+		&download.ID,
+		&download.BookHardcoverID,
+		&download.ReleaseTitle,
+		&download.GUID,
+		&download.SizeBytes,
+		&download.Status,
+		&download.GrabbedAt)
+	return download, err
+}
+
+func (l *Library) ActiveBookDownload(hardcoverID int) (BookDownload, bool, error) {
+	row := l.database.QueryRow(
+		selectBookDownloadColumns+" WHERE book_hardcover_id = ? AND status = ?",
+		hardcoverID, DownloadStatusDownloading,
+	)
+	download, err := scanBookDownload(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return BookDownload{}, false, nil
+	}
+	if err != nil {
+		return BookDownload{}, false, fmt.Errorf("querying active download for book %d: %w", hardcoverID, err)
+	}
+	return download, true, nil
+}
+
+func (l *Library) ActiveBookDownloads() ([]BookDownload, error) {
+	rows, err := l.database.Query(
+		selectBookDownloadColumns+" WHERE status = ? ORDER BY grabbed_at",
+		DownloadStatusDownloading,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("querying active book downloads: %w", err)
+	}
+	defer rows.Close()
+
+	var downloads []BookDownload
+	for rows.Next() {
+		download, err := scanBookDownload(rows)
+		if err != nil {
+
+			return nil, fmt.Errorf("scanning activebook download: %w", err)
+
+		}
+		downloads = append(downloads, download)
+
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating active book downloads: %w", err)
+	}
+	return downloads, nil
 }
