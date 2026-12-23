@@ -129,7 +129,7 @@ default_ebook_edition {
 id}
 }
 }
-}`
+`
 
 type bookRecord struct {
 	ID            int    `json:"id"`

@@ -40,6 +40,8 @@ func run() error {
 	var grabEpisode int
 	var searchShow string
 	var searchBook string
+	var addBook int
+	var listBooks bool
 
 	flag.IntVar(&releases, "releases", 0, "TMDB ID of a movie to fetch releases for")
 	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
@@ -63,7 +65,8 @@ func run() error {
 	flag.IntVar(&grabEpisode, "grab-episode", 0, "TMDB ID of a show to grab an episode for (use with -season and -episode)")
 	flag.StringVar(&searchShow, "search-show", "", "Search for a show title using TMDB API")
 	flag.StringVar(&searchBook, "search-book", "", "Search for a book title using the Hardcover API")
-
+	flag.IntVar(&addBook, "add-book", 0, "Add a book to the library by Hardcover ID")
+	flag.BoolVar(&listBooks, "list-books", false, "List all books in the library")
 	flag.Parse()
 
 	if parseName != "" {
@@ -99,6 +102,14 @@ func run() error {
 			return err
 		}
 		return cmdSearchShow(os.Stdout, client, searchShow)
+	case listBooks:
+		return cmdListBooks(os.Stdout, lib)
+	case addBook != 0:
+		client, err := newHardcoverClient()
+		if err != nil {
+			return err
+		}
+		return cmdAddBook(os.Stdout, lib, client, addBook)
 	case searchBook != "":
 		client, err := newHardcoverClient()
 		if err != nil {

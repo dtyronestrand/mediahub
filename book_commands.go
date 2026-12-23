@@ -1,15 +1,21 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
+	"github.com/dtyronestrand/mediahub/internal/library"
 )
 
 type bookSearcher interface {
 	SearchBooks(searchTerm string) ([]hardcover.Book, error)
+}
+
+type bookFetcher interface {
+	GetBook(bookID int) (hardcover.Book, error)
 }
 
 func cmdSearchBook(out io.Writer, searcher bookSearcher, query string) error {
@@ -40,4 +46,54 @@ func formatBookLine(book hardcover.Book) string {
 		line.WriteString(" [no ebook]")
 	}
 	return line.String()
+}
+
+func cmdAddBook(out io.Writer, lib *library.Library, fetcher bookFetcher, hardcoverID int) error {
+	hardcoverBook, err := fetcher.GetBook(hardcoverID)
+	if err != nil {
+		if errors.Is(err, hardcover.ErrBookNotFound) {
+			return fmt.Errorf("no book with Hardcover ID %d", hardcoverID)
+		}
+		return fmt.Errorf("getting book from Hardcover: %w", err)
+	}
+	book := library.BookFromHardcover(hardcoverBook)
+	if err := lib.AddBook(book); err != nil {
+		if errors.Is(err, library.ErrBookAlreadyExists) {
+			return fmt.Errorf("%s is already in your library", book.Title)
+		}
+		return fmt.Errorf("adding book to library: %w", err)
+	}
+	fmt.Fprintf(out, "Added book: %s [Hardcover ID: %d]\n", describeBook(book), book.HardcoverID)
+	if !hardcoverBook.HasEbook {
+		fmt.Fprintln(out, "Note: Hardcover lists no ebook edition for this book.")
+	}
+	return nil
+}
+
+func cmdListBooks(out io.Writer, lib *library.Library) error {
+	books, err := lib.ListBooks()
+	if err != nil {
+		return fmt.Errorf("listing books: %w", err)
+	}
+	if len(books) == 0 {
+		fmt.Fprintln(out, "No books in the library.")
+		return nil
+	}
+
+	for _, book := range books {
+		fmt.Fprintf(out, "%s [Hardcover ID: %d]\n", describeBook(book), book.HardcoverID)
+	}
+	return nil
+}
+
+func describeBook(book library.Book) string {
+	var text strings.Builder
+	text.WriteString(book.Title)
+	if book.Year != 0 {
+		fmt.Fprintf(&text, " (%d)", book.Year)
+	}
+	if len(book.Authors) > 0 {
+		fmt.Fprintf(&text, " by %s", strings.Join(book.Authors, ", "))
+	}
+	return text.String()
 }
