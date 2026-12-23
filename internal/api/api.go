@@ -114,7 +114,7 @@ func NewServer(movieLibrary *library.Library, fetcher movieFetcher, searcher rel
 	s.mux.HandleFunc("POST /api/shows/{tmdbId}/seasons/{season}/episodes/{episode}/grab", s.handleGrabEpisode)
 	s.mux.HandleFunc("GET /api/books", s.handleListBooks)
 	s.mux.HandleFunc("GET /api/books/search", s.handleSearchBooks)
-
+	s.mux.HandleFunc("POST /api/books", s.handleAddBook)
 	return s
 }
 

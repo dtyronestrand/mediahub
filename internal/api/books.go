@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -133,6 +134,55 @@ func (s *Server) handleSearchBooks(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+
+type addBookRequest struct {
+	HardcoverID int    `json:"hardcoverId"`
+}
+
+func (s *Server) handleAddBook(w http.ResponseWriter, r *http.Request) {
+	if s.bookCatalog == nil {
+		http.Error(w, "Book search is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	var body addBookRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, `request body must be JSON like {"hardcoverId": 427578}`, http.StatusBadRequest)
+		return
+	}
+	if body.HardcoverID <= 0 {
+		http.Error(w, "HardcoverID must be a positive number", http.StatusBadRequest)
+		return
+	}
+
+	hardcoverBook, err := s.bookCatalog.GetBook(body.HardcoverID)
+	if errors.Is(err, hardcover.ErrBookNotFound) {
+		http.Error(w, "Book not found on Hardcover", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("fetching book %d: %v", body.HardcoverID, err)
+		http.Error(w, "Failed to fetch book", http.StatusBadGateway)
+		return
+	}
+
+	book := library.BookFromHardcover(hardcoverBook)
+	err = s.movieLibrary.AddBook(book)
+	if errors.Is(err, library.ErrBookAlreadyExists) {
+		http.Error(w, "Book already exists in the library", http.StatusConflict)
+		return
+	}
+	if err != nil {
+		log.Printf("adding book %d: %v", body.HardcoverID, err)
+		http.Error(w, "Failed to add book", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	if err := json.NewEncoder(w).Encode(toBookResponse(book, nil)); err != nil {
 		log.Printf("writing response: %v", err)
 	}
 }
