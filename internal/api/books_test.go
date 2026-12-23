@@ -165,3 +165,76 @@ func TestSearchBooks(t *testing.T) {
 		}
 	})
 }
+
+func TestAddBook(t *testing.T) {
+	projectHailMary := hardcover.Book{ID: 427578, Title: "Project Hail Mary", Subtitle: "A Novel", AuthorNames: []string{"Andy Weir"}, ReleaseYear: 2021, Slug: "project-hail-mary", HasEbook: true}
+	newServer := func(t *testing.T, lib *library.Library, catalog bookCatalog) *Server {
+		t.Helper()
+		server := NewServer(lib, nil, nil)
+		server.EnableBookCatalog(catalog)
+		return server
+	}
+	addBook := func(server *Server, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/books", strings.NewReader(body)))
+		return rec
+	}
+	catalog := &stubBookCatalog{books: map[int]hardcover.Book{427578: projectHailMary}}
+
+	t.Run("adds the book", func(t *testing.T) {
+		lib := openTestLibrary(t)
+
+		rec := addBook(newServer(t, lib, catalog), `{"hardcoverId": 427578}`)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusCreated, rec.Body.String())
+		}
+		var got bookResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if got.HardcoverID != 427578 || got.Title != "Project Hail Mary" || got.Year != 2021 || !got.Monitored || got.OnDisk {
+			t.Errorf("response = %+v, want Project Hail Mary, monitored, not on disk", got)
+		}
+		saved, err := lib.GetBook(427578)
+		if err != nil {
+			t.Fatalf("lib.GetBook() error = %v", err)
+		}
+		if len(saved.Authors) != 1 || saved.Authors[0] != "Andy Weir" {
+			t.Errorf("saved authors = %v, want [Andy Weir]", saved.Authors)
+		}
+	})
+
+	t.Run("already in the library", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		server := newServer(t, lib, catalog)
+		addBook(server, `{"hardcoverId": 427578}`)
+
+		if rec := addBook(server, `{"hardcoverId": 427578}`); rec.Code != http.StatusConflict {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusConflict)
+		}
+	})
+
+	t.Run("not on Hardcover", func(t *testing.T) {
+		if rec := addBook(newServer(t, openTestLibrary(t), catalog), `{"hardcoverId": 999}`); rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("Hardcover fails", func(t *testing.T) {
+		failing := &stubBookCatalog{err: errors.New("request failed with status: 500 Internal Server Error")}
+
+		if rec := addBook(newServer(t, openTestLibrary(t), failing), `{"hardcoverId": 427578}`); rec.Code != http.StatusBadGateway {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadGateway)
+		}
+	})
+
+	t.Run("bad requests", func(t *testing.T) {
+		server := newServer(t, openTestLibrary(t), catalog)
+		for _, body := range []string{`not json`, `{"hardcoverId": 0}`, `{"hardcoverId": -5}`, `{}`} {
+			if rec := addBook(server, body); rec.Code != http.StatusBadRequest {
+				t.Errorf("body %s: status = %d, want %d", body, rec.Code, http.StatusBadRequest)
+			}
+		}
+	})
+}
