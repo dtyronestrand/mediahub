@@ -43,3 +43,24 @@ func (l *Library) SaveBookFile(file BookFile) error {
 	}
 	return nil
 }
+
+func (l *Library) BookFiles() (map[int]BookFile, error) {
+	rows, err := l.database.Query("SELECT book_hardcover_id, path, format, size_bytes, imported_at FROM book_files")
+	if err != nil {
+		return nil, fmt.Errorf("querying book files: %w", err)
+	}
+	defer rows.Close()
+
+	files := make(map[int]BookFile)
+	for rows.Next() {
+		var file BookFile
+		if err := rows.Scan(&file.BookHardcoverID, &file.Path, &file.Format, &file.SizeBytes, &file.ImportedAt); err != nil {
+			return nil, fmt.Errorf("scanning book file: %w", err)
+		}
+		files[file.BookHardcoverID] = file
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating book files: %w", err)
+	}
+	return files, nil
+}

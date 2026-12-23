@@ -185,3 +185,44 @@ func TestListBooks(t *testing.T) {
 		}
 	})
 }
+
+func TestBookFiles(t *testing.T) {
+	t.Run("returns files by book ID", func(t *testing.T) {
+		lib := openLibraryWithBooks(t, 427578, 12345)
+		importedAt := time.Date(2026, 12, 23, 15, 23, 17, 0, time.UTC)
+		want := BookFile{BookHardcoverID: 427578, Path: "/books/Andy Weir/Project Hail Mary (2021)/Project Hail Mary (2021).epub", Format: "epub", SizeBytes: 9000000, ImportedAt: importedAt}
+		if err := lib.SaveBookFile(want); err != nil {
+			t.Fatalf("SaveBookFile() error = %v", err)
+		}
+
+		files, err := lib.BookFiles()
+		if err != nil {
+			t.Fatalf("BookFiles() error = %v", err)
+		}
+
+		if len(files) != 1 {
+			t.Fatalf("BookFiles() returned %d files, want 1", len(files))
+		}
+		got, ok := files[427578]
+		if !ok {
+			t.Fatal("no file for book 427578")
+		}
+		if got.Path != want.Path || got.Format != "epub" || got.SizeBytes != 9000000 || !got.ImportedAt.Equal(importedAt) {
+			t.Errorf("files[427578] = %+v, want %+v", got, want)
+		}
+		if _, ok := files[12345]; ok {
+			t.Error("files has an entry for book 12345, which has no file")
+		}
+	})
+
+	t.Run("no files", func(t *testing.T) {
+		files, err := openLibraryWithBooks(t, 427578).BookFiles()
+
+		if err != nil {
+			t.Fatalf("BookFiles() error = %v", err)
+		}
+		if len(files) != 0 {
+			t.Errorf("BookFiles() = %v, want empty", files)
+		}
+	})
+}
