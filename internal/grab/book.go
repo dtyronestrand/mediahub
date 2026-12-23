@@ -37,7 +37,7 @@ func Book(lib *library.Library, searcher BookSearcher, adder Adder, hardcoverID 
 	}
 	results, err := searcher.SearchBooks(query)
 	if err != nil {
-		return BookResult{}, fmt.Errorf("searching for breleases: %w", err)
+		return BookResult{}, fmt.Errorf("searching for releases: %w", err)
 	}
 	candidates := decision.NewCandidates(results)
 	rules := decision.BookRules(book, decision.DefaultBookLimits())
