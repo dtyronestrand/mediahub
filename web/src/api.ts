@@ -18,6 +18,12 @@ export interface AddMovieRequest {
   tmdbId: number;
 }
 
+export interface TitleSearchResult {
+  title: string;
+  year: number;
+  inLibrary: boolean;
+}
+
 export interface SearchResult {
   tmdbId: number;
   title: string;

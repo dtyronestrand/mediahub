@@ -2,6 +2,7 @@
   <h1>TV</h1>
   <TitleSearch
  placeholder="Search for a TV show..."
+ :result-id="(result) => result.tmdbId"
  :search="searchShows"
  :add="addShow"
  @added="loadShows"

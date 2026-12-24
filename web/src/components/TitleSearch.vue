@@ -31,7 +31,7 @@
       No results found for "{{ searchedFor }}"
     </p>
     <ul v-else-if="results.length > 0" class="search-results">
-      <li v-for="result in results" :key="result.tmdbId" class="search-result">
+      <li v-for="result in results" :key="props.resultId(result)" class="search-result">
         <span class="result-title">
           {{ result.title }}
           <template v-if="result.year !== 0">({{ result.year }})</template>
@@ -43,11 +43,11 @@
           v-else
           type="button"
           class="add-button"
-          :class="{ 'is-busy': addingId === result.tmdbId }"
+          :class="{ 'is-busy': addingId === props.resultId(result) }"
           @click="addResult(result)"
           :disabled="addingId !== null"
         >
-          {{ addingId === result.tmdbId ? "Adding..." : "Add" }}
+          {{ addingId === props.resultId(result) ? "Adding..." : "Add" }}
         </button>
       </li>
     </ul>
@@ -55,15 +55,17 @@
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends TitleSearchResult">
 import { computed, ref } from "vue";
-import type {SearchResult } from "@/api";
+import type {Ref} from "vue";
+import type {TitleSearchResult } from "@/api";
 import Loader from "./Loader.vue";
 
 const props = defineProps<{
   placeholder: string;
-  search: (query: string) => Promise<SearchResult[]>;
-  add: (tmdbId: number) => Promise<unknown>;
+  search: (query: string) => Promise<T[]>;
+  add: (id: number) => Promise<unknown>;
+  resultId: (result: T) => number;
 }>();
 const emit = defineEmits<{
   added: [];
@@ -72,17 +74,18 @@ const emit = defineEmits<{
 const addingId = ref<number | null>(null);
 const addError = ref<string | null>(null);
 const query = ref("");
-const results = ref<SearchResult[]>([]);
+const results = ref([]) as Ref<T[]>;
 const searching = ref(false);
 const error = ref<string | null>(null);
 const searchedFor = ref<string | null>(null);
 
 const trimmedQuery = computed(() => query.value.trim());
-async function addResult(result: SearchResult) {
-  addingId.value = result.tmdbId;
+async function addResult(result: T) {
+  const id = props.resultId(result);
+  addingId.value = id;
   addError.value = null;
   try {
-    await props.add(result.tmdbId);
+    await props.add(id);
     result.inLibrary = true;
     emit("added");
   } catch (err) {

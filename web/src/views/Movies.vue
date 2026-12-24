@@ -3,6 +3,7 @@
   <TitleSearch
     placeholder="Search for a movie..."
     :search="searchMovies"
+    :result-id="(result) => result.tmdbId"
     :add="addMovie"
     @added="loadMovies"
     />
