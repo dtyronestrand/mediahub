@@ -51,6 +51,26 @@ func Send(adder Adder, release indexer.SearchResult, tag string) error {
 	return nil
 }
 
+type Downloaders struct {
+	Torrents Adder
+	Usenet   UsenetAdder
+}
+
+func (d Downloaders) Login() error {
+	return d.Torrents.Login()
+}
+
+func (d Downloaders) AddTorrent(downloadURL string, category string, tag string) error {
+	return d.Torrents.AddTorrent(downloadURL, category, tag)
+}
+
+func (d Downloaders) AddURL(downloadURL, category, jobName string) error {
+	if d.Usenet == nil {
+		return ErrNoUsenetClient
+	}
+	return d.Usenet.AddURL(downloadURL, category, jobName)
+}
+
 type AlreadyDownloadingError struct {
 	Query        string
 	ReleaseTitle string
