@@ -238,3 +238,44 @@ func TestAddBook(t *testing.T) {
 		}
 	})
 }
+
+func TestListBookDownloads(t *testing.T) {
+	t.Run("lists active downloads with their book titles", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.AddBook(library.Book{HardcoverID: 427578, Title: "Project Hail Mary", Slug: "project-hail-mary"}); err != nil {
+			t.Fatalf("AddBook() error = %v", err)
+		}
+		if _, err := lib.AddBookDownload(library.BookDownload{BookHardcoverID: 427578, ReleaseTitle: "Project Hail Mary by Andy Weir EPUB", GUID: "secret-guid", SizeBytes: 9000000}); err != nil {
+			t.Fatalf("AddBookDownload() error = %v", err)
+		}
+
+		rec := httptest.NewRecorder()
+		NewServer(lib, nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/book-downloads", nil))
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+		}
+		var got []bookDownloadResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("got %d downloads, want 1", len(got))
+		}
+		if got[0].BookTitle != "Project Hail Mary" || got[0].ReleaseTitle != "Project Hail Mary by Andy Weir EPUB" || got[0].SizeBytes != 9000000 || got[0].ID == 0 {
+			t.Errorf("got[0] = %+v, want the Project Hail Mary download", got[0])
+		}
+		if strings.Contains(rec.Body.String(), "secret-guid") {
+			t.Error("response contains the download's GUID")
+		}
+	})
+
+	t.Run("nothing downloading", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		NewServer(openTestLibrary(t), nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/book-downloads", nil))
+
+		if strings.TrimSpace(rec.Body.String()) != "[]" {
+			t.Errorf("body = %q, want []", rec.Body.String())
+		}
+	})
+}

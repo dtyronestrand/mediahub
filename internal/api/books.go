@@ -139,7 +139,7 @@ func (s *Server) handleSearchBooks(w http.ResponseWriter, r *http.Request) {
 }
 
 type addBookRequest struct {
-	HardcoverID int    `json:"hardcoverId"`
+	HardcoverID int `json:"hardcoverId"`
 }
 
 func (s *Server) handleAddBook(w http.ResponseWriter, r *http.Request) {
@@ -183,6 +183,58 @@ func (s *Server) handleAddBook(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	if err := json.NewEncoder(w).Encode(toBookResponse(book, nil)); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+
+type bookDownloadResponse struct {
+	ID              int       `json:"id"`
+	BookHardcoverID int       `json:"bookHardcoverId"`
+	BookTitle       string    `json:"bookTitle"`
+	ReleaseTitle    string    `json:"releaseTitle"`
+	SizeBytes       int64     `json:"sizeBytes"`
+	GrabbedAt       time.Time `json:"grabbedAt"`
+}
+
+func toBookDownloadResponse(download library.BookDownload, bookTitle string) bookDownloadResponse {
+	return bookDownloadResponse{
+		ID:              download.ID,
+		BookHardcoverID: download.BookHardcoverID,
+		BookTitle:       bookTitle,
+		ReleaseTitle:    download.ReleaseTitle,
+		SizeBytes:       download.SizeBytes,
+		GrabbedAt:       download.GrabbedAt,
+	}
+
+}
+
+func (s *Server) handleListBookDownloads(w http.ResponseWriter, r *http.Request) {
+	downloads, err := s.movieLibrary.ActiveBookDownloads()
+	if err != nil {
+		log.Printf("listing book downloads: %v", err)
+		http.Error(w, "Failed to list book downloads", http.StatusInternalServerError)
+		return
+	}
+	books, err := s.movieLibrary.ListBooks()
+	if err != nil {
+		log.Printf("listing books for downloads: %v", err)
+		http.Error(w, "Failed to list book downloads", http.StatusInternalServerError)
+		return
+	}
+	titles := make(map[int]string, len(books))
+	for _, book := range books {
+		titles[book.HardcoverID] = book.Title
+	}
+
+	response := make([]bookDownloadResponse, 0, len(downloads))
+	for _, download := range downloads {
+
+		response = append(response, toBookDownloadResponse(download, titles[download.BookHardcoverID]))
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
 		log.Printf("writing response: %v", err)
 	}
 }
