@@ -117,7 +117,7 @@ func cmdGrabEpisode(out io.Writer, lib *library.Library, searcher episodeSearche
 		return err
 	}
 
-	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(result.Candidate))
+	fmt.Fprintf(out, "sent to %s: %s\n", grab.ClientName(result.Candidate.Result), formatCandidate(result.Candidate))
 	return nil
 }
 

@@ -153,6 +153,6 @@ func cmdGrabBook(out io.Writer, lib *library.Library, searcher ebookSearcher, do
 	case err != nil:
 		return err
 	}
-	fmt.Fprintf(out, "Sent to qBittorrent: %s\n", formatBookCandidate(result.Candidate))
+	fmt.Fprintf(out, "Sent to %s: %s\n", grab.ClientName(result.Candidate.Result), formatBookCandidate(result.Candidate))
 	return nil
 }

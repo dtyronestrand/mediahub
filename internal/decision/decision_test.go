@@ -267,6 +267,7 @@ func TestMinimumSeeders(t *testing.T) {
 		name         string
 		min          int
 		seeders      int
+		protocol     string
 		wantAccepted bool
 	}{
 		{
@@ -294,6 +295,13 @@ func TestMinimumSeeders(t *testing.T) {
 			wantAccepted: true,
 		},
 		{
+			name:         "usenet has no seeders and is accepted",
+			min:          5,
+			seeders:      0,
+			protocol:     indexer.ProtocolUsenet,
+			wantAccepted: true,
+		},
+		{
 			name:         "zero minimum allows zero seeders",
 			min:          0,
 			seeders:      0,
@@ -304,7 +312,7 @@ func TestMinimumSeeders(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rule := MinimumSeeders(tt.min)
-			reason := rule(Candidate{Result: indexer.SearchResult{Seeders: tt.seeders}})
+			reason := rule(Candidate{Result: indexer.SearchResult{Seeders: tt.seeders, Protocol: tt.protocol}})
 			if tt.wantAccepted && reason != "" {
 				t.Errorf("MinimumSeeders(%d) with %d seeders rejected with %q, want accepted", tt.min, tt.seeders, reason)
 			}

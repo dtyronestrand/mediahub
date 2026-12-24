@@ -31,6 +31,12 @@ type UsenetAdder interface {
 
 var ErrNoUsenetClient = errors.New("this is a Usenet release, but no Usenet download client is set up")
 
+func ClientName(release indexer.SearchResult) string {
+	if release.Protocol == indexer.ProtocolUsenet {
+		return "SABnzbd"
+	}
+	return "qBittorrent"
+}
 func Send(adder Adder, release indexer.SearchResult, tag string) error {
 	if release.Protocol == indexer.ProtocolUsenet {
 		usenet, ok := adder.(UsenetAdder)

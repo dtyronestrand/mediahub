@@ -114,7 +114,7 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 	if err != nil {
 		return fmt.Errorf("adding download to library: %w", err)
 	}
-	fmt.Fprintf(out, "sent to qBittorrent: %s\n", formatCandidate(best.Candidate))
+	fmt.Fprintf(out, "sent to %s: %s\n", grab.ClientName(best.Candidate.Result), formatCandidate(best.Candidate))
 	return nil
 }
 

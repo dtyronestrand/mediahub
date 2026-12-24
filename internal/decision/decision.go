@@ -138,6 +138,9 @@ func QualityAllowed(profile quality.Profile) Rule {
 
 func MinimumSeeders(min int) Rule {
 	return func(candidate Candidate) string {
+		if candidate.Result.Protocol == indexer.ProtocolUsenet {
+			return ""
+		}
 		if candidate.Result.Seeders < min {
 			return fmt.Sprintf("seeders %d below minimum %d", candidate.Result.Seeders, min)
 		}
