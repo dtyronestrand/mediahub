@@ -1,6 +1,7 @@
 package grab
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/dtyronestrand/mediahub/internal/decision"
@@ -22,6 +23,32 @@ type Searcher interface {
 type Adder interface {
 	Login() error
 	AddTorrent(downloadURL string, category string, tag string) error
+}
+
+type UsenetAdder interface {
+	AddURL(downloadURL, category, jobName string) error
+}
+
+var ErrNoUsenetClient = errors.New("this is a Usenet release, but no Usenet download client is set up")
+
+func Send(adder Adder, release indexer.SearchResult, tag string) error {
+	if release.Protocol == indexer.ProtocolUsenet {
+		usenet, ok := adder.(UsenetAdder)
+		if !ok {
+			return ErrNoUsenetClient
+		}
+		if err := usenet.AddURL(release.DownloadURL, Category, tag); err != nil {
+			return fmt.Errorf("sending %q to SABnzbd: %w", release.Title, err)
+		}
+		return nil
+	}
+	if err := adder.Login(); err != nil {
+		return fmt.Errorf("logging in to qBittorrent: %w", err)
+	}
+	if err := adder.AddTorrent(release.DownloadURL, Category, tag); err != nil {
+		return fmt.Errorf("sending %q to qBittorrent: %w", release.Title, err)
+	}
+	return nil
 }
 
 type AlreadyDownloadingError struct {
@@ -76,8 +103,8 @@ func Episode(lib *library.Library, searcher Searcher, adder Adder, showTMDBID, s
 		return Result{}, fmt.Errorf("logging in to qBittorrent: %w", err)
 	}
 	release := best.Candidate.Result
-	if err := adder.AddTorrent(release.DownloadURL, Category, EpisodeTag(showTMDBID, season, episode)); err != nil {
-		return Result{}, fmt.Errorf("sending %q to qBittorrent: %w", release.Title, err)
+	if err := Send(adder, release, EpisodeTag(showTMDBID, season, episode)); err != nil {
+		return Result{}, err
 	}
 
 	saved, err := lib.AddEpisodeDownload(library.EpisodeDownload{

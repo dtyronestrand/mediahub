@@ -99,14 +99,9 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 
 		return nil
 	}
-	err = downloader.Login()
+	err = grab.Send(downloader, best.Candidate.Result, movieTag(movie.TMDBID))
 	if err != nil {
-		return fmt.Errorf("logging into qbittorrent: %w", err)
-	}
-
-	err = downloader.AddTorrent(best.Candidate.Result.DownloadURL, downloadCategory, movieTag(movie.TMDBID))
-	if err != nil {
-		return fmt.Errorf("sending %q to qBittorrent: %w", best.Candidate.Result.Title, err)
+		return err
 	}
 
 	_, err = lib.AddDownload(library.Download{

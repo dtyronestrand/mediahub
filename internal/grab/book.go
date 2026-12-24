@@ -45,12 +45,9 @@ func Book(lib *library.Library, searcher BookSearcher, adder Adder, hardcoverID 
 	if !ok {
 		return BookResult{}, &NoAcceptableReleaseError{Query: query}
 	}
-	if err := adder.Login(); err != nil {
-		return BookResult{}, fmt.Errorf("logging in to qBittorrent: %w", err)
-	}
 	release := best.Candidate.Result
-	if err := adder.AddTorrent(release.DownloadURL, Category, BookTag(hardcoverID)); err != nil {
-		return BookResult{}, fmt.Errorf("sending %q to qBittorrent: %w", release.Title, err)
+	if err := Send(adder, release, BookTag(hardcoverID)); err != nil {
+		return BookResult{}, err
 	}
 	saved, err := lib.AddBookDownload(library.BookDownload{
 		BookHardcoverID: hardcoverID,
