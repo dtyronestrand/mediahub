@@ -5,9 +5,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
@@ -235,6 +237,52 @@ func (s *Server) handleListBookDownloads(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("writing response: %v", err)
+	}
+}
+
+func (s *Server) EnableBookGrabbing(searcher grab.BookSearcher, downloader grab.Adder) {
+	s.bookSearcher = searcher
+	s.downloader = downloader
+}
+
+func (s *Server) handleGrabBook(w http.ResponseWriter, r *http.Request) {
+	if s.bookSearcher == nil || s.downloader == nil {
+		http.Error(w, "Book grabbing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	hardcoverID, err := strconv.Atoi(r.PathValue("hardcoverId"))
+	if err != nil {
+		http.Error(w, "Invalid Hardcover ID", http.StatusBadRequest)
+		return
+	}
+
+	result, err := grab.Book(s.movieLibrary, s.bookSearcher, s.downloader, hardcoverID)
+
+	var already *grab.AlreadyDownloadingError
+	var noRelease *grab.NoAcceptableReleaseError
+	switch {
+	case errors.Is(err, library.ErrBookNotFound):
+		http.Error(w, "Book not found", http.StatusNotFound)
+		return
+	case errors.As(err, &already):
+		http.Error(w, "Already downloading: "+already.ReleaseTitle, http.StatusConflict)
+		return
+	case errors.As(err, &noRelease):
+		http.Error(w, "No acceptable release found", http.StatusNotFound)
+		return
+	case err != nil:
+		log.Printf("grabbing book %d: %v", hardcoverID, err)
+		http.Error(w, "Grab failed", http.StatusBadGateway)
+		return
+	}
+	book, err := s.movieLibrary.GetBook(hardcoverID)
+	if err != nil {
+		log.Printf("reading book %d after gab: %v", hardcoverID, err)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	if err := json.NewEncoder(w).Encode(toBookDownloadResponse(result.Download, book.Title)); err != nil {
 		log.Printf("writing response: %v", err)
 	}
 }

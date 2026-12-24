@@ -87,6 +87,7 @@ type Server struct {
 	episodeSearcher grab.Searcher
 	downloader      grab.Adder
 	bookCatalog     bookCatalog
+	bookSearcher    grab.BookSearcher
 }
 
 type addMovieRequest struct {
@@ -116,6 +117,7 @@ func NewServer(movieLibrary *library.Library, fetcher movieFetcher, searcher rel
 	s.mux.HandleFunc("GET /api/books/search", s.handleSearchBooks)
 	s.mux.HandleFunc("POST /api/books", s.handleAddBook)
 	s.mux.HandleFunc("GET /api/book-downloads", s.handleListBookDownloads)
+	s.mux.HandleFunc("POST /api/books/{hardcoverId}/grab", s.handleGrabBook)
 	return s
 }
 

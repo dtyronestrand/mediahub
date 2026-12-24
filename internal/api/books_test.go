@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
+	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
 
@@ -276,6 +278,122 @@ func TestListBookDownloads(t *testing.T) {
 
 		if strings.TrimSpace(rec.Body.String()) != "[]" {
 			t.Errorf("body = %q, want []", rec.Body.String())
+		}
+	})
+}
+
+type stubBookReleaseSearcher struct {
+	results []indexer.SearchResult
+	err     error
+}
+
+func (s *stubBookReleaseSearcher) SearchBooks(query string) ([]indexer.SearchResult, error) {
+	return s.results, s.err
+}
+
+func TestGrabBook(t *testing.T) {
+	epub := indexer.SearchResult{
+		Title:       "Project Hail Mary by Andy Weir EPUB",
+		GUID:        "guid-epub",
+		DownloadURL: "http://prowlarr/download?apikey=SECRET",
+		SizeBytes:   9000000,
+		Seeders:     147,
+	}
+	libraryWithBook := func(t *testing.T) *library.Library {
+		t.Helper()
+		lib := openTestLibrary(t)
+		if err := lib.AddBook(library.Book{HardcoverID: 427578, Title: "Project Hail Mary", Authors: []string{"Andy Weir"}, Year: 2021, Slug: "project-hail-mary"}); err != nil {
+			t.Fatalf("AddBook() error = %v", err)
+		}
+		return lib
+	}
+	grabBook := func(server *Server, id string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/books/"+id+"/grab", nil))
+		return rec
+	}
+	newServer := func(lib *library.Library, searcher grab.BookSearcher, downloader grab.Adder) *Server {
+		server := NewServer(lib, nil, nil)
+		server.EnableBookGrabbing(searcher, downloader)
+		return server
+	}
+
+	t.Run("sends the best release and returns the download", func(t *testing.T) {
+		downloader := &stubDownloader{}
+		server := newServer(libraryWithBook(t), &stubBookReleaseSearcher{results: []indexer.SearchResult{epub}}, downloader)
+
+		rec := grabBook(server, "427578")
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusCreated, rec.Body.String())
+		}
+		var got bookDownloadResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decoding response: %v", err)
+		}
+		if got.BookTitle != "Project Hail Mary" || got.ReleaseTitle != epub.Title || got.ID == 0 {
+			t.Errorf("response = %+v, want the Project Hail Mary download", got)
+		}
+		if downloader.addCalls != 1 {
+			t.Errorf("AddTorrent called %d times, want 1", downloader.addCalls)
+		}
+		if strings.Contains(rec.Body.String(), "SECRET") || strings.Contains(rec.Body.String(), "guid-epub") {
+			t.Errorf("body = %s, want no download URL or GUID", rec.Body.String())
+		}
+	})
+
+	t.Run("already downloading", func(t *testing.T) {
+		server := newServer(libraryWithBook(t), &stubBookReleaseSearcher{results: []indexer.SearchResult{epub}}, &stubDownloader{})
+		grabBook(server, "427578")
+
+		if rec := grabBook(server, "427578"); rec.Code != http.StatusConflict {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusConflict)
+		}
+	})
+
+	t.Run("no acceptable release", func(t *testing.T) {
+		pdf := epub
+		pdf.Title = "Project Hail Mary by Andy Weir PDF"
+		server := newServer(libraryWithBook(t), &stubBookReleaseSearcher{results: []indexer.SearchResult{pdf}}, &stubDownloader{})
+
+		if rec := grabBook(server, "427578"); rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("book not in library", func(t *testing.T) {
+		server := newServer(openTestLibrary(t), &stubBookReleaseSearcher{}, &stubDownloader{})
+
+		if rec := grabBook(server, "999"); rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("qBittorrent fails without leaking the API key", func(t *testing.T) {
+		downloader := &stubDownloader{addErr: errors.New("qBittorrent refused the torrent")}
+		server := newServer(libraryWithBook(t), &stubBookReleaseSearcher{results: []indexer.SearchResult{epub}}, downloader)
+
+		rec := grabBook(server, "427578")
+
+		if rec.Code != http.StatusBadGateway {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadGateway)
+		}
+		if strings.Contains(rec.Body.String(), "SECRET") {
+			t.Errorf("body = %q contains the API key", rec.Body.String())
+		}
+	})
+
+	t.Run("invalid ID", func(t *testing.T) {
+		server := newServer(libraryWithBook(t), &stubBookReleaseSearcher{}, &stubDownloader{})
+
+		if rec := grabBook(server, "abc"); rec.Code != http.StatusBadRequest {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+		}
+	})
+
+	t.Run("not configured", func(t *testing.T) {
+		if rec := grabBook(NewServer(libraryWithBook(t), nil, nil), "427578"); rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
 		}
 	})
 }
