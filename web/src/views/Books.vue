@@ -14,19 +14,27 @@ Books
         <span v-if="!result.hasEbook" class="no-ebook">No ebook edition</span>
     </template>
     </TitleSearch>
-    <Loader v-if="booksLoading && BooksTable.length === 0"/>
+    <Loader v-if="booksLoading && books.length === 0"/>
     <p v-else-if="booksError" class="status-line is-error">Library not loaded: {{ booksError }}</p>
 <p v-else-if="books.length === 0" class="status-line">No books in library</p>
     <BooksTable v-else :books="books"/>
+    <DownloadPanel
+    :load="fetchBookDownloads"
+    label-header="Book"
+    :label="(download) => download.bookTitle"
+    hide-quality
+    @finished="loadBooks"
+    />
 </template>
 
 <script setup lang="ts">
 import {onMounted, ref} from "vue";
-import {fetchBooks, searchBooks, addBook} from "@/api";
+import {fetchBooks, searchBooks, addBook, fetchBookDownloads} from "@/api";
 import type {Book} from "@/api";
 import BooksTable from "@/components/BooksTable.vue";
 import Loader from "@/components/Loader.vue";
 import TitleSearch from "@/components/TitleSearch.vue";
+import DownloadPanel from "@/components/DownloadPanel.vue";
 
 const booksLoading = ref(false);
 const books = ref<Book[]>([]);  

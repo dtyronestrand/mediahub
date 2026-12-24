@@ -41,6 +41,7 @@ const props = defineProps<{
   load: ()=> Promise<T[]>;
   labelHeader?: string;
   label?: (download: T) => string;
+  hideQuality?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -56,15 +57,18 @@ let requestInFlight = false;
 const features = tableFeatures({});
 const columnHelper = createColumnHelper<typeof features, T>();
 
-const sharedColumns = columnHelper.columns([
-  columnHelper.accessor((row)=>row.releaseTitle, {
+const qualityColumns = props.hideQuality ? [] : columnHelper.columns([
+  columnHelper.accessor((row) => row.quality, {
+    header: "Quality",
+    cell: (info) => info.getValue() ?? "---",
+  }),
+]);
+const sharedColumns =columnHelper.columns([
+  columnHelper.accessor((row) => row.releaseTitle, {
     header: "Release Title",
     cell: (info) => info.getValue(),
   }),
-  columnHelper.accessor((row)=>row.quality, {
-    header: "Quality",
-    cell: (info) => info.getValue(),
-  }),
+  ...qualityColumns,
   columnHelper.accessor((row)=>row.sizeBytes, {
     header: "Size",
     cell: (info) => formatSize(info.getValue()),

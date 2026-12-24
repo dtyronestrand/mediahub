@@ -188,9 +188,10 @@ export async function fetchEpisodeDownloads(): Promise<EpisodeDownload[]> {
 export interface DownloadRow {
   id: number;
   releaseTitle: string;
-  quality: string;
+  quality?: string;
   sizeBytes: number;
   grabbedAt: string;
+
 }
 
 export async function grabEpisode (
