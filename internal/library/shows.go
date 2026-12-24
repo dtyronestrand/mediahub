@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -238,7 +240,21 @@ ORDER BY e.season_number`, showTMDBID)
 }
 
 func (s Show) EpisodeSearchQuery(season, episode int) string {
-	return fmt.Sprintf("%s S%02dE%02d", s.Title, season, episode)
+	return fmt.Sprintf("%s S%02dE%02d", searchTitle(s.Title), season, episode)
+}
+
+func searchTitle(title string) string {
+	title = strings.ReplaceAll(title, "&", " and ")
+	cleaned := strings.Map(func(character rune) rune {
+		if unicode.IsLetter(character) || unicode.IsDigit(character) {
+			return character
+		}
+		if character == '\'' || character == '’' {
+			return -1
+		}
+		return ' '
+	}, title)
+	return strings.Join(strings.Fields(cleaned), " ")
 }
 
 type EpisodeWithFile struct {
