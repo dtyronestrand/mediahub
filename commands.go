@@ -294,6 +294,7 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		log.Printf("episode grabbing disabled: %v", downloaderErr)
 	default:
 		server.EnableEpisodeGrabbing(indexerClient, downloader)
+		server.EnableBookGrabbing(indexerClient, downloader)
 	}
 
 	bookClient, bookClientErr := newHardcoverClient()
