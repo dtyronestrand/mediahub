@@ -122,7 +122,7 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("creating download client: %w", err)
 		}
-		return cmdGrabBook(os.Stdout, lib, searcher, downloader, grabBook)
+		return cmdGrabBook(os.Stdout, lib, searcher, withUsenet(downloader), grabBook)
 	case bookReleases != 0:
 		searcher, err := newIndexerClient()
 		if err != nil {
@@ -148,7 +148,7 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("creating download client: %w", err)
 		}
-		return cmdGrab(os.Stdout, lib, searcher, downloader, grab)
+		return cmdGrab(os.Stdout, lib, searcher, withUsenet(downloader), grab)
 	case grabEpisode != 0:
 		if season < 0 || episode < 1 {
 			return errors.New("-grab-episode needs -season (0 or more) and -episode (1 or more)")
@@ -161,7 +161,7 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("creating download client: %w", err)
 		}
-		return cmdGrabEpisode(os.Stdout, lib, searcher, downloader, grabEpisode, season, episode)
+		return cmdGrabEpisode(os.Stdout, lib, searcher, withUsenet(downloader), grabEpisode, season, episode)
 	case episodeReleases != 0:
 		if season < 0 || episode < 1 {
 			return errors.New("-episode-releases needs -season (0 or more) and -episode (1 or more)")

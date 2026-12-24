@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 
 	"github.com/caarlos0/env/v11"
+	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/qbittorrent"
@@ -134,4 +136,15 @@ func newUsenetClient() (*sabnzbd.Client, error) {
 		return nil, errors.New("SABNZBD_URL and SABNZBD_API_KEY environment variables must be set")
 	}
 	return sabnzbd.NewClient(cfg.SABnzbdURL, cfg.SABnzbdAPIKey), nil
+}
+
+func withUsenet(torrents *qbittorrent.Client) grab.Downloaders {
+	downloaders := grab.Downloaders{Torrents: torrents}
+	usenet, err := newUsenetClient()
+	if err != nil {
+		log.Printf("Usenet downloads disabled: %v", err)
+		return downloaders
+	}
+	downloaders.Usenet = usenet
+	return downloaders
 }

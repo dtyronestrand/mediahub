@@ -81,3 +81,37 @@ func TestSend(t *testing.T) {
 		}
 	})
 }
+func TestDownloaders(t *testing.T) {
+	nzb := indexer.SearchResult{Title: "Show.S01E01.1080p.WEB-GRP", DownloadURL: "https://prowlarr/download/2", Protocol: indexer.ProtocolUsenet}
+	torrent := indexer.SearchResult{Title: "Show.S01E01.1080p.WEB-GRP", DownloadURL: "https://tracker/download/1", Protocol: indexer.ProtocolTorrent}
+
+	t.Run("routes each protocol to its own client", func(t *testing.T) {
+		torrents := &stubAdder{}
+		usenet := &stubBothAdder{}
+		downloaders := Downloaders{Torrents: torrents, Usenet: usenet}
+
+		if err := Send(downloaders, torrent, "tv-1-s01e01"); err != nil {
+			t.Fatalf("Send(torrent) error = %v", err)
+		}
+		if err := Send(downloaders, nzb, "tv-1-s01e02"); err != nil {
+			t.Fatalf("Send(nzb) error = %v", err)
+		}
+		if torrents.loginCalls != 1 || torrents.addCalls != 1 || torrents.lastTag != "tv-1-s01e01" {
+			t.Errorf("qBittorrent: login %d, add %d, tag %q; want one torrent tagged tv-1-s01e01", torrents.loginCalls, torrents.addCalls, torrents.lastTag)
+		}
+		if usenet.urlCalls != 1 || usenet.lastJob != "tv-1-s01e02" {
+			t.Errorf("SABnzbd: AddURL calls %d, job %q; want one job named tv-1-s01e02", usenet.urlCalls, usenet.lastJob)
+		}
+	})
+
+	t.Run("no Usenet client configured", func(t *testing.T) {
+		torrents := &stubAdder{}
+		err := Send(Downloaders{Torrents: torrents}, nzb, "tv-1-s01e01")
+		if !errors.Is(err, ErrNoUsenetClient) {
+			t.Fatalf("Send() error = %v, want ErrNoUsenetClient", err)
+		}
+		if torrents.addCalls != 0 {
+			t.Errorf("AddTorrent calls = %d, want 0", torrents.addCalls)
+		}
+	})
+}
