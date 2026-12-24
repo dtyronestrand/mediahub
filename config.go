@@ -67,7 +67,7 @@ func newHardcoverClient() (*hardcover.Client, error) {
 	}
 	return hardcover.NewClient(cfg.HardcoverToken), nil
 }
-func newIndexerClient() (*indexer.Client, error) {
+func newIndexerClient() (*indexer.ProwlarrClient, error) {
 	cfg, err := getConfig()
 	if err != nil {
 		return nil, err
@@ -75,7 +75,7 @@ func newIndexerClient() (*indexer.Client, error) {
 	if cfg.ProwlarrAPIKey == "" || cfg.ProwlarrURL == "" {
 		return nil, errors.New("PROWLARR_URL and PROWLARR_API_KEY environment variables must be set")
 	}
-	return indexer.NewClient(cfg.ProwlarrURL, cfg.ProwlarrAPIKey), nil
+	return indexer.NewProwlarrClient(cfg.ProwlarrURL, cfg.ProwlarrAPIKey), nil
 }
 
 func newDownloadClient() (*qbittorrent.Client, error) {
