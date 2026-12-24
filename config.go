@@ -15,8 +15,8 @@ import (
 
 type Config struct {
 	TMDBToken           string `env:"TMDB_TOKEN"`
-	IndexerURL          string `env:"INDEXER_URL"`
-	IndexerAPIKey       string `env:"INDEXER_API_KEY"`
+	ProwlarrURL         string `env:"PROWLARR_URL"`
+	ProwlarrAPIKey      string `env:"PROWLARR_API_KEY"`
 	QBittorrentURL      string `env:"QBITTORRENT_URL"`
 	QBittorrentUsername string `env:"QBITTORRENT_USERNAME"`
 	QBittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
@@ -72,10 +72,10 @@ func newIndexerClient() (*indexer.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.IndexerAPIKey == "" || cfg.IndexerURL == "" {
-		return nil, errors.New("INDEXER_URL and INDEXER_API_KEY environment variables must be set")
+	if cfg.ProwlarrAPIKey == "" || cfg.ProwlarrURL == "" {
+		return nil, errors.New("PROWLARR_URL and PROWLARR_API_KEY environment variables must be set")
 	}
-	return indexer.NewClient(cfg.IndexerURL, cfg.IndexerAPIKey), nil
+	return indexer.NewClient(cfg.ProwlarrURL, cfg.ProwlarrAPIKey), nil
 }
 
 func newDownloadClient() (*qbittorrent.Client, error) {

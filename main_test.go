@@ -269,17 +269,17 @@ func TestGetConfig(t *testing.T) {
 		t.Chdir(t.TempDir())
 		unsetEnv(t, "ENV_FILE")
 		t.Setenv("TMDB_TOKEN", "cli-token")
-		t.Setenv("INDEXER_URL", "http://indexer.local")
-		t.Setenv("INDEXER_API_KEY", "indexer-key")
+		t.Setenv("PROWLARR_URL", "http://indexer.local")
+		t.Setenv("PROWLARR_API_KEY", "indexer-key")
 
 		got, err := getConfig()
 		if err != nil {
 			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
 		want := Config{
-			TMDBToken:     "cli-token",
-			IndexerURL:    "http://indexer.local",
-			IndexerAPIKey: "indexer-key",
+			TMDBToken:      "cli-token",
+			ProwlarrURL:    "http://indexer.local",
+			ProwlarrAPIKey: "indexer-key",
 		}
 		if got != want {
 			t.Errorf("getConfig() = %+v, want %+v", got, want)
@@ -289,22 +289,22 @@ func TestGetConfig(t *testing.T) {
 	t.Run("environment variable overrides .env file", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Chdir(dir)
-		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\nINDEXER_URL=http://dotenv.local\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\nPROWLARR_URL=http://dotenv.local\n"), 0o644); err != nil {
 			t.Fatalf("failed to write .env: %v", err)
 		}
 		unsetEnv(t, "ENV_FILE")
 		t.Setenv("TMDB_TOKEN", "cli-token")
-		unsetEnv(t, "INDEXER_URL")
-		unsetEnv(t, "INDEXER_API_KEY")
+		unsetEnv(t, "PROWLARR_URL")
+		unsetEnv(t, "PROWLARR_API_KEY")
 
 		got, err := getConfig()
 		if err != nil {
 			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
 		want := Config{
-			TMDBToken:     "cli-token",
-			IndexerURL:    "http://dotenv.local",
-			IndexerAPIKey: "",
+			TMDBToken:      "cli-token",
+			ProwlarrURL:    "http://dotenv.local",
+			ProwlarrAPIKey: "",
 		}
 		if got != want {
 			t.Errorf("getConfig() = %+v, want %+v", got, want)
@@ -314,22 +314,22 @@ func TestGetConfig(t *testing.T) {
 	t.Run("falls back to default .env file", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Chdir(dir)
-		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\nINDEXER_URL=http://dotenv.local\nINDEXER_API_KEY=dotenv-key\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("TMDB_TOKEN=dotenv-token\nPROWLARR_URL=http://dotenv.local\nPROWLARR_API_KEY=dotenv-key\n"), 0o644); err != nil {
 			t.Fatalf("failed to write .env: %v", err)
 		}
 		unsetEnv(t, "ENV_FILE")
 		unsetEnv(t, "TMDB_TOKEN")
-		unsetEnv(t, "INDEXER_URL")
-		unsetEnv(t, "INDEXER_API_KEY")
+		unsetEnv(t, "PROWLARR_URL")
+		unsetEnv(t, "PROWLARR_API_KEY")
 
 		got, err := getConfig()
 		if err != nil {
 			t.Fatalf("getConfig() unexpected error: %v", err)
 		}
 		want := Config{
-			TMDBToken:     "dotenv-token",
-			IndexerURL:    "http://dotenv.local",
-			IndexerAPIKey: "dotenv-key",
+			TMDBToken:      "dotenv-token",
+			ProwlarrURL:    "http://dotenv.local",
+			ProwlarrAPIKey: "dotenv-key",
 		}
 		if got != want {
 			t.Errorf("getConfig() = %+v, want %+v", got, want)
@@ -345,8 +345,8 @@ func TestGetConfig(t *testing.T) {
 		}
 		t.Setenv("ENV_FILE", customEnv)
 		unsetEnv(t, "TMDB_TOKEN")
-		unsetEnv(t, "INDEXER_URL")
-		unsetEnv(t, "INDEXER_API_KEY")
+		unsetEnv(t, "PROWLARR_URL")
+		unsetEnv(t, "PROWLARR_API_KEY")
 
 		got, err := getConfig()
 		if err != nil {
@@ -363,8 +363,8 @@ func TestGetConfig(t *testing.T) {
 		t.Chdir(dir)
 		t.Setenv("ENV_FILE", filepath.Join(dir, "missing.env"))
 		unsetEnv(t, "TMDB_TOKEN")
-		unsetEnv(t, "INDEXER_URL")
-		unsetEnv(t, "INDEXER_API_KEY")
+		unsetEnv(t, "PROWLARR_URL")
+		unsetEnv(t, "PROWLARR_API_KEY")
 
 		if _, err := getConfig(); err == nil {
 			t.Fatal("getConfig() succeeded, want error")
@@ -375,8 +375,8 @@ func TestGetConfig(t *testing.T) {
 		t.Chdir(t.TempDir())
 		unsetEnv(t, "ENV_FILE")
 		unsetEnv(t, "TMDB_TOKEN")
-		unsetEnv(t, "INDEXER_URL")
-		unsetEnv(t, "INDEXER_API_KEY")
+		unsetEnv(t, "PROWLARR_URL")
+		unsetEnv(t, "PROWLARR_API_KEY")
 
 		got, err := getConfig()
 		if err != nil {
