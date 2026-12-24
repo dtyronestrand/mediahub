@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const libraries = [
   { name: 'Movies', detail: 'Films and collections', to: '/movies', side: 'start' },
+  { name: 'Books', detail: 'Volumes, authors and genres', to: '/books', side: 'middle' },
   { name: 'TV', detail: 'Series, seasons and episodes', to: '/tv', side: 'end' },
 ]
 </script>
@@ -31,7 +32,7 @@ const libraries = [
 ul {
   --choice-height: clamp(110px, 13.5cqi, 190px);
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--gap);
   list-style: none;
 }
@@ -98,7 +99,15 @@ ul {
 .end .body {
   background-color: var(--tangerine);
 }
-
+.middle {
+  border-radius: 0;
+}
+.middle .cap {
+display: none;
+}
+.middle .body {
+  background-color: var(--midnight);
+}
 /* Narrow: stack the halves, both capped on the open right side. */
 @container (width <= 760px) {
   ul {
