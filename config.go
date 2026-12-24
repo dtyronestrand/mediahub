@@ -9,6 +9,7 @@ import (
 	"github.com/dtyronestrand/mediahub/internal/hardcover"
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/qbittorrent"
+	"github.com/dtyronestrand/mediahub/internal/sabnzbd"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 	"github.com/joho/godotenv"
 )
@@ -20,6 +21,8 @@ type Config struct {
 	QBittorrentURL      string `env:"QBITTORRENT_URL"`
 	QBittorrentUsername string `env:"QBITTORRENT_USERNAME"`
 	QBittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
+	SABnzbdURL          string `env:"SABNZBD_URL"`
+	SABnzbdAPIKey       string `env:"SABNZBD_API_KEY"`
 	MoviesPath          string `env:"MOVIES_PATH"`
 	TVPath              string `env:"TV_PATH"`
 	HardcoverToken      string `env:"HARDCOVER_TOKEN"`
@@ -120,4 +123,15 @@ func booksPath() (string, error) {
 		return "", errors.New("BOOKS_PATH environment variable must be set")
 	}
 	return cfg.BooksPath, nil
+}
+
+func newUsenetClient() (*sabnzbd.Client, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.SABnzbdURL == "" || cfg.SABnzbdAPIKey == "" {
+		return nil, errors.New("SABNZBD_URL and SABNZBD_API_KEY environment variables must be set")
+	}
+	return sabnzbd.NewClient(cfg.SABnzbdURL, cfg.SABnzbdAPIKey), nil
 }

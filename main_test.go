@@ -371,6 +371,25 @@ func TestGetConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("reads the SABnzbd settings", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		unsetEnv(t, "ENV_FILE")
+		unsetEnv(t, "TMDB_TOKEN")
+		unsetEnv(t, "PROWLARR_URL")
+		unsetEnv(t, "PROWLARR_API_KEY")
+		t.Setenv("SABNZBD_URL", "http://localhost:8085")
+		t.Setenv("SABNZBD_API_KEY", "sab-key")
+
+		got, err := getConfig()
+		if err != nil {
+			t.Fatalf("getConfig() unexpected error: %v", err)
+		}
+		want := Config{SABnzbdURL: "http://localhost:8085", SABnzbdAPIKey: "sab-key"}
+		if got != want {
+			t.Errorf("getConfig() = %+v, want %+v", got, want)
+		}
+	})
+
 	t.Run("returns empty config when variables are not set anywhere", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		unsetEnv(t, "ENV_FILE")
