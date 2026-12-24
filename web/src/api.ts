@@ -204,3 +204,98 @@ export async function grabEpisode (
   }
   return (await response.json()) as EpisodeDownload;
 }
+
+export interface Book {
+  hardcoverId: number;
+  title: string;
+  subtitle: string;
+  authors: string[];
+  year: number;
+  addedOn: string;
+  monitored: boolean;
+  onDisk: boolean;
+  format?: string;
+}
+
+export interface BookSearchResult {
+  hardcoverId: number;
+  title: string;
+  subtitle: string;
+  authors: string[];
+  year: number;
+  hasEbook: boolean;
+  inLibrary: boolean;
+}
+
+export interface AddBookRequest {
+  hardcoverId: number;
+}
+
+export type AddBookResult = "added" | "already-in-library";
+
+export interface BookDownload {
+  id: number;
+  bookHardcoverId: number;
+  bookTitle: string;
+  releaseTitle: string;
+   sizeBytes: number;
+  grabbedAt: string;
+}
+
+export async function fetchBooks(): Promise<Book[]> {
+  const response = await fetch("/api/books")
+  if(!response.ok) {
+    throw new Error(`Loading books failed: ${response.status} ${response.statusText}`)
+  }
+  return (await response.json()) as Book[];
+}
+
+export async function searchBooks(query: string): Promise<BookSearchResult[]> {
+  const response = await fetch(`/api/books/search?q=${encodeURIComponent(query)}`);
+  if (!response.ok) {
+    const message = (await response.text()).trim();
+    throw new Error(
+      message || `Searching books failed: ${response.status} ${response.statusText}`,
+    );
+  }
+  return (await response.json()) as BookSearchResult[];
+}
+
+export async function addBook(hardcoverId: number): Promise<AddBookResult> {
+  const requestBody: AddBookRequest = { hardcoverId: hardcoverId };
+  const response = await fetch("/api/books", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(requestBody),
+  });
+  if (response.status === 409) {
+    return "already-in-library";
+  }
+  if (!response.ok) {
+    const message = (await response.text()).trim();
+    throw new Error(`Adding book failed: ${message || response.statusText}`);
+  }
+  return "added";
+}
+
+export async function fetchBookDownloads(): Promise<BookDownload[]> {
+  const response = await fetch("/api/book-downloads")
+  if(!response.ok) {
+    throw new Error(`Loading book downloads failed: ${response.status} ${response.statusText}`)
+  }
+  return (await response.json()) as BookDownload[]
+}
+
+export async function grabBook(hardcoverId: number): Promise<BookDownload>{
+  const response = await fetch(
+    `/api/books/${hardcoverId}/grab`,
+    {
+      method: "POST",
+    }
+  )
+  if(!response.ok) {
+    const message = (await response.text()).trim();
+    throw new Error(message ||`Grab failed: ${response.status} ${response.statusText}`)
+  }
+  return (await response.json()) as BookDownload;
+}
