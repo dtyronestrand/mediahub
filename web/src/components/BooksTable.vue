@@ -21,8 +21,9 @@
 </template>
 
 <script setup lang="ts">
+import {grabBook} from "@/api";
 import type {Book} from "@/api";
-import {computed, h} from "vue";
+import {computed, h, ref} from "vue";
 import {
     FlexRender,
     createColumnHelper,
@@ -34,6 +35,46 @@ const props = defineProps<{
     books: Book[];
 }>();
 
+interface GrabResult {
+    message: string;
+    failed: boolean;
+}
+
+const grabbingId = ref<number | null>(null);
+    const grabResults = ref<Record<number, GrabResult>>({});
+
+    async function grab(book: Book) {
+        grabbingId.value = book.hardcoverId;
+        try {
+            await grabBook(book.hardcoverId);
+            grabResults.value[book.hardcoverId] = {message: "sent", failed: false};
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            grabResults.value[book.hardcoverId] = {message, failed: true};
+        }finally {
+            grabbingId.value = null;
+        }
+    }
+
+    function actionCell(book: Book) {
+        const result = grabResults.value[book.hardcoverId];
+        if (result) {
+            return h("span", {class: {"grab-error": result.failed}}, result.message);
+        }
+        if (book.onDisk){
+            return "---";
+        }
+         return h(
+            "button",
+            {
+                type: "button",
+                class: "row-action",
+                disabled: grabbingId.value !== null,
+                onClick: () => grab(book),
+            },
+            grabbingId.value === book.hardcoverId ? "Grabbing..." : "Grab",
+         );
+    }
 const features = tableFeatures({});
 const columnHelper = createColumnHelper<typeof features, Book>();
 
@@ -62,6 +103,11 @@ const columns = columnHelper.columns([
             );
         },
     }),
+    columnHelper.display({
+        id: "action",
+        header: "Action",
+        cell: (info) => actionCell(info.row.original),
+    }),
 ]);
 
 const table = useTable({
@@ -73,5 +119,7 @@ const table = useTable({
 </script>
 
 <style scoped>
-
+.grab-error {
+    color: var(--tangerine);
+}
 </style>
