@@ -35,6 +35,7 @@
         <span class="result-title">
           {{ result.title }}
           <template v-if="result.year !== 0">({{ result.year }})</template>
+          <slot name="details" :result="result"></slot>
         </span>
         <span v-if="result.inLibrary" class="status-badge">
           In Library
@@ -67,6 +68,10 @@ const props = defineProps<{
   add: (id: number) => Promise<unknown>;
   resultId: (result: T) => number;
 }>();
+defineSlots<{
+  details?(props: {result:T}): unknown;
+}>();
+
 const emit = defineEmits<{
   added: [];
 }>();
