@@ -57,6 +57,7 @@ type SearchResult struct {
 	PublishedAt time.Time
 	Seeders     int
 	Peers       int
+	Protocol    string
 }
 
 func (e *APIError) Error() string {
