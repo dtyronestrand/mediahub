@@ -285,6 +285,9 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		if booksFolderErr == nil {
 			log.Printf("importing books to %s", booksFolder)
 		}
+		if lister.usenet != nil {
+			logUsenetFailures(lib, lister.usenet)
+		}
 	}
 	switch {
 	case indexerErr != nil:

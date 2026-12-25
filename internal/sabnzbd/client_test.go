@@ -115,7 +115,7 @@ func TestHistory(t *testing.T) {
 			gotForm = map[string]string{"mode": r.PostForm.Get("mode"), "cat": r.PostForm.Get("cat"), "apikey": r.PostForm.Get("apikey")}
 			w.Write([]byte(`{"history": {"noofslots": 2, "slots": [
 				{"nzo_id": "SABnzbd_nzo_1", "name": "tv-2734-s25e13", "category": "mediahub", "status": "Completed",
-				 "storage": "/downloads/complete/mediahub/tv-2734-s25e13", "fail_message": ""},
+				 "storage": "/downloads/complete/mediahub/tv-2734-s25e13", "fail_message": "", "completed": 1766700000},
 				{"nzo_id": "SABnzbd_nzo_2", "name": "movie-603", "category": "mediahub", "status": "Failed",
 				 "storage": "", "fail_message": "Repair failed, not enough repair blocks"}
 			]}}`))
@@ -133,7 +133,7 @@ func TestHistory(t *testing.T) {
 		if len(jobs) != 2 {
 			t.Fatalf("got %d jobs, want 2", len(jobs))
 		}
-		want := Job{ID: "SABnzbd_nzo_1", Name: "tv-2734-s25e13", Category: "mediahub", Status: StatusCompleted, Storage: "/downloads/complete/mediahub/tv-2734-s25e13"}
+		want := Job{ID: "SABnzbd_nzo_1", Name: "tv-2734-s25e13", Category: "mediahub", Status: StatusCompleted, Storage: "/downloads/complete/mediahub/tv-2734-s25e13", Completed: 1766700000}
 		if jobs[0] != want {
 			t.Errorf("jobs[0] = %+v, want %+v", jobs[0], want)
 		}

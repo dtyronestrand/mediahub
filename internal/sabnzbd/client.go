@@ -92,6 +92,7 @@ type Job struct {
 	Status      string `json:"status"`
 	Storage     string `json:"storage"`
 	FailMessage string `json:"fail_message"`
+	Completed   int64  `json:"completed"`
 }
 
 type HistoryResponse struct {
