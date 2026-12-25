@@ -264,13 +264,17 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		if booksFolderErr != nil {
 			log.Printf("book importing disabled: %v", booksFolderErr)
 		}
+		lister := combinedLister{torrents: downloader}
+		if usenet, err := newUsenetClient(); err == nil {
+			lister.usenet = usenet
+		}
 		go monitorDownloads(ctx, downloadCheckInterval, func() {
-			logDownloadCheck(lib, downloader, libraryFolder)
+			logDownloadCheck(lib, lister, libraryFolder)
 			if showsFolderErr == nil {
-				logEpisodeDownloadCheck(lib, downloader, showsFolder)
+				logEpisodeDownloadCheck(lib, lister, showsFolder)
 			}
 			if booksFolderErr == nil {
-				logBookDownloadCheck(lib, downloader, booksFolder)
+				logBookDownloadCheck(lib, lister, booksFolder)
 			}
 		})
 		log.Printf("checking downloads every %s, importing to %s", downloadCheckInterval, libraryFolder)
