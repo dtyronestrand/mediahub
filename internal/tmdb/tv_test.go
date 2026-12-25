@@ -9,9 +9,10 @@ import (
 )
 
 func TestGetShow(t *testing.T) {
-	var gotPath string
+	var gotPath, gotAppend string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
+		gotAppend = r.URL.Query().Get("append_to_response")
 		if r.URL.Path != "/tv/1396" {
 			w.WriteHeader(http.StatusNotFound)
 			w.Write([]byte(`{"status_code": 34, "status_message": "The resource you requested could not be found."}`))
@@ -27,7 +28,13 @@ func TestGetShow(t *testing.T) {
 				{"season_number": 0, "episode_count": 9, "name": "Specials"},
 				{"season_number": 1, "episode_count": 7, "name": "Season 1"},
 				{"season_number": 2, "episode_count": 13, "name": "Season 2"}
-			]
+			],
+			"alternative_titles": {"results": [
+				{"iso_3166_1": "US", "title": "BB", "type": ""},
+				{"iso_3166_1": "BR", "title": "Breaking Bad", "type": ""},
+				{"iso_3166_1": "DE", "title": "BB", "type": ""},
+				{"iso_3166_1": "MX", "title": "Breaking Bad: Mi Vida Loca", "type": ""}
+			]}
 		}`))
 	}))
 	defer server.Close()
@@ -41,6 +48,13 @@ func TestGetShow(t *testing.T) {
 	}
 	if gotPath != "/tv/1396" {
 		t.Errorf("path = %q, want /tv/1396", gotPath)
+	}
+	if gotAppend != "alternative_titles" {
+		t.Errorf("append_to_response = %q, want alternative_titles", gotAppend)
+	}
+	wantTitles := []string{"BB", "Breaking Bad: Mi Vida Loca"}
+	if got := show.AlternateTitles(); !slices.Equal(got, wantTitles) {
+		t.Errorf("AlternateTitles() = %q, want %q", got, wantTitles)
 	}
 	if show.ID != 1396 || show.Name != "Breaking Bad" || show.Year() != 2008 {
 		t.Errorf("show = %+v (year %d), want Breaking Bad (2008)", show, show.Year())

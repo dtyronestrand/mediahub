@@ -6,16 +6,28 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 )
 
 var ErrShowNotFound = errors.New("show not found")
 
 type Show struct {
-	ID           int             `json:"id"`
-	Name         string          `json:"name"`
-	FirstAirDate string          `json:"first_air_date"`
-	Seasons      []SeasonSummary `json:"seasons"`
+	ID           int               `json:"id"`
+	Name         string            `json:"name"`
+	FirstAirDate string            `json:"first_air_date"`
+	Seasons      []SeasonSummary   `json:"seasons"`
+	Alternatives AlternativeTitles `json:"alternative_titles"`
+}
+
+type AlternativeTitles struct {
+	Results []AlternativeTitle `json:"results"`
+}
+
+type AlternativeTitle struct {
+	Country string `json:"iso_3166_1"`
+	Title   string `json:"title"`
 }
 
 type ShowSearchResponse struct {
@@ -131,7 +143,7 @@ func (s Show) Year() int {
 }
 
 func (c *Client) GetShow(showID int) (Show, error) {
-	showURL := fmt.Sprintf("%s/tv/%d", c.baseURL, showID)
+	showURL := fmt.Sprintf("%s/tv/%d?append_to_response=alternative_titles", c.baseURL, showID)
 	request, err := http.NewRequest(http.MethodGet, showURL, nil)
 	if err != nil {
 		return Show{}, fmt.Errorf("building get show request failed: %w", err)
@@ -159,4 +171,16 @@ func (c *Client) GetShow(showID int) (Show, error) {
 	}
 
 	return show, nil
+}
+
+func (s Show) AlternateTitles() []string {
+	var titles []string
+	for _, alternative := range s.Alternatives.Results {
+		title := strings.TrimSpace(alternative.Title)
+		if title == "" || strings.EqualFold(title, s.Name) || slices.Contains(titles, title) {
+			continue
+		}
+		titles = append(titles, title)
+	}
+	return titles
 }
