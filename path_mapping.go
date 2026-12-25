@@ -34,5 +34,5 @@ func (m pathMapping) translate(path string) string {
 	if !found {
 		return path
 	}
-	return m.local + rest
+	return m.local + "/" + rest
 }
