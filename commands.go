@@ -89,9 +89,14 @@ func cmdGrab(out io.Writer, lib *library.Library, searcher releaseSearcher, down
 	if err != nil {
 		return fmt.Errorf("searching for releases: %w", err)
 	}
+	failedGUIDs, err := lib.FailedMovieGUIDs(movie.TMDBID)
+	if err != nil {
+		return fmt.Errorf("checking for failed downloads: %w", err)
+	}
 	candidates := decision.NewCandidates(results)
 	profile := quality.DefaultProfile()
 	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
+	rules = append(rules, decision.NotPreviouslyFailed(failedGUIDs))
 	decisions := decision.Evaluate(candidates, rules)
 	best, ok := decision.Best(decisions)
 	if !ok {
@@ -176,10 +181,14 @@ func cmdReleases(out io.Writer, lib *library.Library, searcher releaseSearcher, 
 		fmt.Fprintf(out, "No releases found for %s (%d).\n", movie.Title, movie.Year)
 		return nil
 	}
+	failedMovieGUIDs, err := lib.FailedMovieGUIDs(movie.TMDBID)
+	if err != nil {
+		return fmt.Errorf("checking for failed downloads: %w", err)
+	}
 	candidates := decision.NewCandidates(results)
 	profile := quality.DefaultProfile()
 	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
-
+	rules = append(rules, decision.NotPreviouslyFailed(failedMovieGUIDs))
 	decisions := decision.Evaluate(candidates, rules)
 	heading := fmt.Sprintf("%s (%d) [profile: %s]", movie.Title, movie.Year, profile.Name)
 	printReleaseDecisions(out, heading, decisions, formatCandidate)

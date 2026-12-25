@@ -158,3 +158,29 @@ func (l *Library) UpdateDownloadStatus(id int, status DownloadStatus) error {
 	}
 	return nil
 }
+
+func (l *Library) FailedMovieGUIDs(tmdbID int) ([]string, error) {
+	rows, err := l.database.Query(
+		`SELECT guid
+		FROM downloads
+		WHERE tmdb_id = ? AND status = ?`,
+		tmdbID, DownloadStatusFailed,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("querying failed movie downloads: %w", err)
+	}
+	defer rows.Close()
+
+	var guids []string
+	for rows.Next() {
+		var guid string
+		if err := rows.Scan(&guid); err != nil {
+			return nil, fmt.Errorf("scanning failed movie download: %w", err)
+		}
+		guids = append(guids, guid)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating failed movie downloads: %w", err)
+	}
+	return guids, nil
+}
