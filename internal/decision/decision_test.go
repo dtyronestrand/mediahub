@@ -323,6 +323,34 @@ func TestMinimumSeeders(t *testing.T) {
 	}
 }
 
+func TestNotPreviouslyFailed(t *testing.T) {
+	failed := []string{"guid-broken", "guid-also-broken"}
+	tests := []struct {
+		name         string
+		failed       []string
+		guid         string
+		wantAccepted bool
+	}{
+		{name: "failed release rejected", failed: failed, guid: "guid-broken", wantAccepted: false},
+		{name: "second failed release rejected", failed: failed, guid: "guid-also-broken", wantAccepted: false},
+		{name: "other release accepted", failed: failed, guid: "guid-fine", wantAccepted: true},
+		{name: "no failures accepts everything", failed: nil, guid: "guid-broken", wantAccepted: true},
+		{name: "missing GUID never matches", failed: []string{""}, guid: "", wantAccepted: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reason := NotPreviouslyFailed(tt.failed)(Candidate{Result: indexer.SearchResult{GUID: tt.guid}})
+			if tt.wantAccepted && reason != "" {
+				t.Errorf("GUID %q rejected with %q, want accepted", tt.guid, reason)
+			}
+			if !tt.wantAccepted && reason != "previously failed" {
+				t.Errorf("GUID %q gave %q, want %q", tt.guid, reason, "previously failed")
+			}
+		})
+	}
+}
+
 func TestSizeWithin(t *testing.T) {
 	const (
 		gib = int64(1 << 30)

@@ -128,6 +128,46 @@ func TestEpisode(t *testing.T) {
 		}
 	})
 
+	t.Run("skips a release that failed before", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		failed, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 2,
+			ReleaseTitle:  goodRelease.Title,
+			GUID:          goodRelease.GUID,
+			Quality:       "Bluray-1080p",
+			SizeBytes:     goodRelease.SizeBytes,
+		})
+		if err != nil {
+			t.Fatalf("AddEpisodeDownload() error = %v", err)
+		}
+		if err := lib.UpdateEpisodeDownloadStatus(failed.ID, library.DownloadStatusFailed); err != nil {
+			t.Fatalf("UpdateEpisodeDownloadStatus() error = %v", err)
+		}
+		otherRelease := indexer.SearchResult{
+			Title:       "Breaking.Bad.S01E02.720p.WEB.x264-OTHER",
+			GUID:        "guid-other",
+			SizeBytes:   600 * mib,
+			Seeders:     40,
+			DownloadURL: "https://indexer.example/download/other?apikey=secret123",
+		}
+		searcher := &stubSearcher{results: []indexer.SearchResult{goodRelease, otherRelease}}
+		adder := &stubAdder{}
+
+		result, err := Episode(lib, searcher, adder, 1396, 1, 2)
+		if err != nil {
+			t.Fatalf("Episode() error = %v", err)
+		}
+
+		if adder.lastURL != otherRelease.DownloadURL {
+			t.Errorf("sent %q, want the release that has not failed", adder.lastURL)
+		}
+		if result.Download.GUID != otherRelease.GUID {
+			t.Errorf("recorded GUID %q, want %q", result.Download.GUID, otherRelease.GUID)
+		}
+	})
+
 	t.Run("already downloading", func(t *testing.T) {
 		lib := openBreakingBadLibrary(t)
 		if _, err := lib.AddEpisodeDownload(library.EpisodeDownload{

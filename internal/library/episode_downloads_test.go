@@ -219,3 +219,59 @@ func TestUpdateEpisodeDownloadStatus(t *testing.T) {
 		}
 	})
 }
+
+func TestFailedEpisodeGUIDs(t *testing.T) {
+	lib := openTestLibrary(t)
+	episodes := []Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", Monitored: true},
+	}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, episodes); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+	record := func(episode int, guid string, status DownloadStatus) {
+		t.Helper()
+		saved, err := lib.AddEpisodeDownload(EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: episode,
+			ReleaseTitle:  "release-" + guid,
+			GUID:          guid,
+			Quality:       "WEBDL-1080p",
+			SizeBytes:     900,
+		})
+		if err != nil {
+			t.Fatalf("AddEpisodeDownload(%q) error = %v", guid, err)
+		}
+		if status != DownloadStatusDownloading {
+			if err := lib.UpdateEpisodeDownloadStatus(saved.ID, status); err != nil {
+				t.Fatalf("UpdateEpisodeDownloadStatus(%q) error = %v", guid, err)
+			}
+		}
+	}
+
+	record(1, "guid-failed-1", DownloadStatusFailed)
+	record(1, "guid-failed-2", DownloadStatusFailed)
+	record(1, "guid-completed", DownloadStatusCompleted)
+	record(1, "guid-downloading", DownloadStatusDownloading)
+	record(2, "guid-other-episode", DownloadStatusFailed)
+
+	t.Run("only that episode's failed downloads", func(t *testing.T) {
+		got, err := lib.FailedEpisodeGUIDs(1396, 1, 1)
+		if err != nil {
+			t.Fatalf("FailedEpisodeGUIDs() error = %v", err)
+		}
+		slices.Sort(got)
+		want := []string{"guid-failed-1", "guid-failed-2"}
+		if !slices.Equal(got, want) {
+			t.Errorf("FailedEpisodeGUIDs() = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("no failures", func(t *testing.T) {
+		got, err := lib.FailedEpisodeGUIDs(1396, 2, 5)
+		if err != nil || len(got) != 0 {
+			t.Errorf("FailedEpisodeGUIDs() = %v, %v; want none", got, err)
+		}
+	})
+}
