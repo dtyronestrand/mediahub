@@ -2,6 +2,7 @@ package library
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -160,4 +161,47 @@ func TestUpdateDownloadStatusUnknownID(t *testing.T) {
 	if !errors.Is(err, ErrDownloadNotFound) {
 		t.Fatalf("expected ErrDownloadNotFound, got %v", err)
 	}
+}
+
+func TestFailedMovieGUIDs(t *testing.T) {
+	lib := openTestLibrary(t)
+	record := func(tmdbID int, guid string, status DownloadStatus) {
+		t.Helper()
+		download := sampleDownload(tmdbID)
+		download.GUID = guid
+		saved, err := lib.AddDownload(download)
+		if err != nil {
+			t.Fatalf("AddDownload(%q) error = %v", guid, err)
+		}
+		if status != DownloadStatusDownloading {
+			if err := lib.UpdateDownloadStatus(saved.ID, status); err != nil {
+				t.Fatalf("UpdateDownloadStatus(%q) error = %v", guid, err)
+			}
+		}
+	}
+
+	record(841, "guid-failed-1", DownloadStatusFailed)
+	record(841, "guid-failed-2", DownloadStatusFailed)
+	record(841, "guid-completed", DownloadStatusCompleted)
+	record(841, "guid-downloading", DownloadStatusDownloading)
+	record(603, "guid-other-movie", DownloadStatusFailed)
+
+	t.Run("only that movie's failed downloads", func(t *testing.T) {
+		got, err := lib.FailedMovieGUIDs(841)
+		if err != nil {
+			t.Fatalf("FailedMovieGUIDs() error = %v", err)
+		}
+		slices.Sort(got)
+		want := []string{"guid-failed-1", "guid-failed-2"}
+		if !slices.Equal(got, want) {
+			t.Errorf("FailedMovieGUIDs() = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("no failures", func(t *testing.T) {
+		got, err := lib.FailedMovieGUIDs(550)
+		if err != nil || len(got) != 0 {
+			t.Errorf("FailedMovieGUIDs() = %v, %v; want none", got, err)
+		}
+	})
 }

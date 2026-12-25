@@ -2,6 +2,7 @@ package library
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -122,4 +123,45 @@ func TestActiveBookDownloads(t *testing.T) {
 	if got[0].ReleaseTitle != "Earlier EPUB" || got[1].ReleaseTitle != "Later EPUB" {
 		t.Errorf("order = [%s, %s], want [Earlier EPUB, Later EPUB]", got[0].ReleaseTitle, got[1].ReleaseTitle)
 	}
+}
+
+func TestFailedBookGUIDs(t *testing.T) {
+	lib := openLibraryWithBooks(t, 427578, 12345)
+	record := func(hardcoverID int, guid string, status DownloadStatus) {
+		t.Helper()
+		saved, err := lib.AddBookDownload(BookDownload{BookHardcoverID: hardcoverID, ReleaseTitle: "release-" + guid, GUID: guid, SizeBytes: 9000000})
+		if err != nil {
+			t.Fatalf("AddBookDownload(%q) error = %v", guid, err)
+		}
+		if status != DownloadStatusDownloading {
+			if err := lib.UpdateBookDownloadStatus(saved.ID, status); err != nil {
+				t.Fatalf("UpdateBookDownloadStatus(%q) error = %v", guid, err)
+			}
+		}
+	}
+
+	record(427578, "guid-failed-1", DownloadStatusFailed)
+	record(427578, "guid-failed-2", DownloadStatusFailed)
+	record(427578, "guid-completed", DownloadStatusCompleted)
+	record(427578, "guid-downloading", DownloadStatusDownloading)
+	record(12345, "guid-other-book", DownloadStatusFailed)
+
+	t.Run("only that book's failed downloads", func(t *testing.T) {
+		got, err := lib.FailedBookGUIDs(427578)
+		if err != nil {
+			t.Fatalf("FailedBookGUIDs() error = %v", err)
+		}
+		slices.Sort(got)
+		want := []string{"guid-failed-1", "guid-failed-2"}
+		if !slices.Equal(got, want) {
+			t.Errorf("FailedBookGUIDs() = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("no failures", func(t *testing.T) {
+		got, err := lib.FailedBookGUIDs(999)
+		if err != nil || len(got) != 0 {
+			t.Errorf("FailedBookGUIDs() = %v, %v; want none", got, err)
+		}
+	})
 }

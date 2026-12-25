@@ -76,6 +76,37 @@ func TestBook(t *testing.T) {
 		}
 	})
 
+	t.Run("skips a release that failed before", func(t *testing.T) {
+		lib := openProjectHailMaryLibrary(t)
+		failed, err := lib.AddBookDownload(library.BookDownload{BookHardcoverID: 427578, ReleaseTitle: goodRelease.Title, GUID: goodRelease.GUID, SizeBytes: goodRelease.SizeBytes})
+		if err != nil {
+			t.Fatalf("AddBookDownload() error = %v", err)
+		}
+		if err := lib.UpdateBookDownloadStatus(failed.ID, library.DownloadStatusFailed); err != nil {
+			t.Fatalf("UpdateBookDownloadStatus() error = %v", err)
+		}
+		otherRelease := indexer.SearchResult{
+			Title:       "Andy Weir - Project Hail Mary (2021) EPUB",
+			GUID:        "guid-other",
+			DownloadURL: "http://prowlarr/download/other?apikey=SECRET",
+			SizeBytes:   5 * 1024 * 1024,
+			Seeders:     12,
+		}
+		searcher := &stubBookSearcher{results: []indexer.SearchResult{goodRelease, otherRelease}}
+		adder := &stubAdder{}
+
+		result, err := Book(lib, searcher, adder, 427578)
+		if err != nil {
+			t.Fatalf("Book() error = %v", err)
+		}
+
+		if adder.lastURL != otherRelease.DownloadURL {
+			t.Errorf("sent %q, want the release that has not failed", adder.lastURL)
+		}
+		if result.Download.GUID != otherRelease.GUID {
+			t.Errorf("recorded GUID %q, want %q", result.Download.GUID, otherRelease.GUID)
+		}
+	})
 	t.Run("book not in library", func(t *testing.T) {
 		lib := openProjectHailMaryLibrary(t)
 		searcher := &stubBookSearcher{}
