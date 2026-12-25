@@ -79,3 +79,35 @@ func (c *Client) call(params url.Values, target any) error {
 	}
 	return nil
 }
+
+const (
+	StatusCompleted = "Completed"
+	StatusFailed    = "Failed"
+)
+
+type Job struct {
+	ID          string `json:"nzo_id"`
+	Name        string `json:"name"`
+	Category    string `json:"category"`
+	Status      string `json:"status"`
+	Storage     string `json:"storage"`
+	FailMessage string `json:"fail_message"`
+}
+
+type HistoryResponse struct {
+	History struct {
+		Slots []Job `json:"slots"`
+	} `json:"history"`
+}
+
+func (c *Client) History(category string) ([]Job, error) {
+	params := url.Values{}
+	params.Set("mode", "history")
+	params.Set("cat", category)
+
+	var response HistoryResponse
+	if err := c.call(params, &response); err != nil {
+		return nil, err
+	}
+	return response.History.Slots, nil
+}
