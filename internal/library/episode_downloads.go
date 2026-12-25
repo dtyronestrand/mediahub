@@ -117,3 +117,28 @@ func (l *Library) UpdateEpisodeDownloadStatus(id int, status DownloadStatus) err
 	}
 	return nil
 }
+
+func (l *Library) FailedEpisodeGUIDs(showTMDBID, season, episode int) ([]string, error) {
+	rows, err := l.database.Query(
+		`SELECT guid FROM episode_downloads
+		WHERE show_tmdb_id = ? AND season_number = ? AND episode_number = ? AND status = ?`,
+		showTMDBID, season, episode, DownloadStatusFailed,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("querying failed episode downloads: %w", err)
+	}
+	defer rows.Close()
+
+	var guids []string
+	for rows.Next() {
+		var guid string
+		if err := rows.Scan(&guid); err != nil {
+			return nil, fmt.Errorf("scanning failed episode download GUID: %w", err)
+		}
+		guids = append(guids, guid)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating failed episode downloads: %w", err)
+	}
+	return guids, nil
+}

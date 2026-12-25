@@ -233,3 +233,15 @@ func MatchesEpisode(season, episode int) Rule {
 		return ""
 	}
 }
+
+func NotPreviouslyFailed(failedGUIDs []string) Rule {
+	return func(candidate Candidate) string {
+		if candidate.Result.GUID == "" {
+			return ""
+		}
+		if slices.Contains(failedGUIDs, candidate.Result.GUID) {
+			return "previously failed"
+		}
+		return ""
+	}
+}

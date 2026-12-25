@@ -91,7 +91,12 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSea
 	}
 	candidate := decision.NewCandidates(results)
 	profile := quality.DefaultProfile()
+	failedGUIDs, err := lib.FailedEpisodeGUIDs(showTMDBID, season, episode)
+	if err != nil {
+		return fmt.Errorf("checking for failed downloads: %w", err)
+	}
 	rules := decision.EpisodeRules(show, season, episode, profile, decision.DefaultEpisodeLimits())
+	rules = append(rules, decision.NotPreviouslyFailed(failedGUIDs))
 
 	decisions := decision.Evaluate(candidate, rules)
 	heading := fmt.Sprintf("%s [profile: %s]", query, profile.Name)

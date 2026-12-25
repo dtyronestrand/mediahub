@@ -119,7 +119,12 @@ func Episode(lib *library.Library, searcher Searcher, adder Adder, showTMDBID, s
 		return Result{}, fmt.Errorf("searching for releases: %w", err)
 	}
 	candidates := decision.NewCandidates(results)
+	failedGUIDs, err := lib.FailedEpisodeGUIDs(showTMDBID, season, episode)
+	if err != nil {
+		return Result{}, fmt.Errorf("checking for failed downloads: %w", err)
+	}
 	rules := decision.EpisodeRules(show, season, episode, quality.DefaultProfile(), decision.DefaultEpisodeLimits())
+	rules = append(rules, decision.NotPreviouslyFailed(failedGUIDs))
 	best, ok := decision.Best(decision.Evaluate(candidates, rules))
 	if !ok {
 		return Result{}, &NoAcceptableReleaseError{Query: query}
