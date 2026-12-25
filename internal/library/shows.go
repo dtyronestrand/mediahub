@@ -32,6 +32,13 @@ CREATE TABLE IF NOT EXISTS episodes (
 	PRIMARY KEY (show_tmdb_id, season_number, episode_number)
 )
 `
+const createShowAlternateTitlesTable = `
+CREATE TABLE IF NOT EXISTS show_alternate_titles (
+	show_tmdb_id INTEGER NOT NULL REFERENCES shows(tmdb_id) ON DELETE CASCADE,
+	title TEXT NOT NULL,
+	PRIMARY KEY (show_tmdb_id, title)
+)
+`
 
 type Episode struct {
 	ShowTMDBID    int
@@ -43,11 +50,12 @@ type Episode struct {
 }
 
 type Show struct {
-	TMDBID    int
-	Title     string
-	Year      int
-	AddedOn   time.Time
-	Monitored bool
+	TMDBID          int
+	Title           string
+	Year            int
+	AddedOn         time.Time
+	Monitored       bool
+	AlternateTitles []string
 }
 
 func (l *Library) AddShow(show Show, episodes []Episode) error {
@@ -71,6 +79,15 @@ func (l *Library) AddShow(show Show, episodes []Episode) error {
 			return fmt.Errorf("adding show with TMDB ID %d: %w", show.TMDBID, ErrShowAlreadyExists)
 		}
 		return fmt.Errorf("adding show: %w", err)
+	}
+	for _, title := range show.AlternateTitles {
+		_, err = transaction.Exec(
+			"INSERT OR IGNORE INTO show_alternate_titles (show_tmdb_id, title) VALUES (?, ?)",
+			show.TMDBID, title,
+		)
+		if err != nil {
+			return fmt.Errorf("adding alternate title %q of show %d: %w", title, show.TMDBID, err)
+		}
 	}
 
 	for _, episode := range episodes {
@@ -315,4 +332,25 @@ func (l *Library) EpisodesWithFilesFor(showTMDBID int) ([]EpisodeWithFile, error
 		return nil, fmt.Errorf("listing episodes with files for show %d: %w", showTMDBID, err)
 	}
 	return episodes, nil
+}
+
+func (l *Library) showAlternateTitles(showTMDBID int) ([]string, error) {
+	rows, err := l.database.Query("SELECT title FROM show_alternate_titles WHERE show_tmdb_id = ? ORDER BY title", showTMDBID)
+	if err != nil {
+		return nil, fmt.Errorf("querying alternate titles of show %d: %w", showTMDBID, err)
+	}
+	defer rows.Close()
+
+	var titles []string
+	for rows.Next() {
+		var title string
+		if err := rows.Scan(&title); err != nil {
+			return nil, fmt.Errorf("scanning alternate title of show %d: %w", showTMDBID, err)
+		}
+		titles = append(titles, title)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating alternate titles of show %d: %w", showTMDBID, err)
+	}
+	return titles, nil
 }
