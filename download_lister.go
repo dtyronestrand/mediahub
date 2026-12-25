@@ -14,6 +14,7 @@ type usenetHistory interface {
 type combinedLister struct {
 	torrents torrentLister
 	usenet   usenetHistory
+	paths    pathMapping
 }
 
 func (l combinedLister) Login() error {
@@ -45,7 +46,7 @@ func (l combinedLister) Torrents(category string) ([]qbittorrent.Torrent, error)
 			Category:    job.Category,
 			Tags:        job.Name,
 			Progress:    1,
-			ContentPath: job.Storage,
+			ContentPath: l.paths.translate(job.Storage),
 		})
 	}
 	return torrents, nil

@@ -268,6 +268,11 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		if usenet, err := newUsenetClient(); err == nil {
 			lister.usenet = usenet
 		}
+		if paths, err := usenetPathMapping(); err != nil {
+			log.Printf("SABnzbd path mapping disabled: %v", err)
+		} else {
+			lister.paths = paths
+		}
 		go monitorDownloads(ctx, downloadCheckInterval, func() {
 			logDownloadCheck(lib, lister, libraryFolder)
 			if showsFolderErr == nil {

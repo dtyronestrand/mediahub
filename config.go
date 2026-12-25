@@ -25,6 +25,8 @@ type Config struct {
 	QBittorrentPassword string `env:"QBITTORRENT_PASSWORD"`
 	SABnzbdURL          string `env:"SABNZBD_URL"`
 	SABnzbdAPIKey       string `env:"SABNZBD_API_KEY"`
+	SABnzbdRemotePath   string `env:"SABNZBD_REMOTE_PATH"`
+	SABnzbdLocalPath    string `env:"SABNZBD_LOCAL_PATH"`
 	MoviesPath          string `env:"MOVIES_PATH"`
 	TVPath              string `env:"TV_PATH"`
 	HardcoverToken      string `env:"HARDCOVER_TOKEN"`
@@ -147,4 +149,12 @@ func withUsenet(torrents *qbittorrent.Client) grab.Downloaders {
 	}
 	downloaders.Usenet = usenet
 	return downloaders
+}
+
+func usenetPathMapping() (pathMapping, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return pathMapping{}, err
+	}
+	return newPathMapping(cfg.SABnzbdRemotePath, cfg.SABnzbdLocalPath)
 }
