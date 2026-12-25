@@ -304,9 +304,16 @@ func (s *Server) handleSearchReleases(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to search releases", http.StatusBadGateway)
 		return
 	}
+	failedGUIDs, err := s.movieLibrary.FailedMovieGUIDs(movie.TMDBID)
+	if err != nil {
+		log.Printf("checking for failed downloads: %v", err)
+		http.Error(w, "Failed to check previous downloads", http.StatusInternalServerError)
+		return
+	}
 	candidates := decision.NewCandidates(releases)
 	profile := quality.DefaultProfile()
 	rules := decision.MovieRules(movie, profile, decision.DefaultLimits())
+	rules = append(rules, decision.NotPreviouslyFailed(failedGUIDs))
 	decisions := decision.Evaluate(candidates, rules)
 	response := releaseDecisionResponse{
 		Profile:  profile.Name,

@@ -136,3 +136,29 @@ func (l *Library) UpdateBookDownloadStatus(id int, status DownloadStatus) error 
 	}
 	return nil
 }
+
+func (l *Library) FailedBookGUIDs(hardcoverID int) ([]string, error) {
+	rows, err := l.database.Query(
+		`SELECT guid
+		FROM book_downloads
+		WHERE book_hardcover_id = ? AND status = ?`,
+		hardcoverID, DownloadStatusFailed,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("querying failed book downloads: %w", err)
+	}
+	defer rows.Close()
+
+	var guids []string
+	for rows.Next() {
+		var guid string
+		if err := rows.Scan(&guid); err != nil {
+			return nil, fmt.Errorf("scanning failed book download: %w", err)
+		}
+		guids = append(guids, guid)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating failed book downloads: %w", err)
+	}
+	return guids, nil
+}

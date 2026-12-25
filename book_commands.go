@@ -123,8 +123,13 @@ func cmdBookReleases(out io.Writer, lib *library.Library, searcher ebookSearcher
 		fmt.Fprintf(out, "No releases found for %q.\n", query)
 		return nil
 	}
+	failedGUIDs, err := lib.FailedBookGUIDs(hardcoverID)
+	if err != nil {
+		return fmt.Errorf("checking for failed downloads: %w", err)
+	}
 	candidates := decision.NewCandidates(results)
 	rules := decision.BookRules(book, decision.DefaultBookLimits())
+	rules = append(rules, decision.NotPreviouslyFailed(failedGUIDs))
 	decisions := decision.Evaluate(candidates, rules)
 	printReleaseDecisions(out, query, decisions, formatBookCandidate)
 	return nil

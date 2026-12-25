@@ -39,8 +39,13 @@ func Book(lib *library.Library, searcher BookSearcher, adder Adder, hardcoverID 
 	if err != nil {
 		return BookResult{}, fmt.Errorf("searching for releases: %w", err)
 	}
+	failedGUIDs, err := lib.FailedBookGUIDs(hardcoverID)
+	if err != nil {
+		return BookResult{}, fmt.Errorf("checking for failed downloads: %w", err)
+	}
 	candidates := decision.NewCandidates(results)
 	rules := decision.BookRules(book, decision.DefaultBookLimits())
+	rules = append(rules, decision.NotPreviouslyFailed(failedGUIDs))
 	best, ok := decision.Best(decision.Evaluate(candidates, rules))
 	if !ok {
 		return BookResult{}, &NoAcceptableReleaseError{Query: query}
