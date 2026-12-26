@@ -428,3 +428,61 @@ func TestEpisodesWithFilesFor(t *testing.T) {
 		t.Errorf("got[2].File = %+v, want nil", got[2].File)
 	}
 }
+
+func TestShowAlternateTitles(t *testing.T) {
+	t.Run("saved with the show and loaded by GetShow", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		show := Show{
+			TMDBID:          2734,
+			Title:           "Law & Order: Special Victims Unit",
+			Year:            1999,
+			Monitored:       true,
+			AlternateTitles: []string{"Law & Order: SVU", "SVU", "SVU"},
+		}
+		if err := lib.AddShow(show, nil); err != nil {
+			t.Fatalf("AddShow() error = %v", err)
+		}
+
+		got, err := lib.GetShow(2734)
+		if err != nil {
+			t.Fatalf("GetShow() error = %v", err)
+		}
+		want := []string{"Law & Order: SVU", "SVU"}
+		if !slices.Equal(got.AlternateTitles, want) {
+			t.Errorf("AlternateTitles = %q, want %q", got.AlternateTitles, want)
+		}
+	})
+
+	t.Run("a show without any", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, nil); err != nil {
+			t.Fatalf("AddShow() error = %v", err)
+		}
+
+		got, err := lib.GetShow(1396)
+		if err != nil {
+			t.Fatalf("GetShow() error = %v", err)
+		}
+		if len(got.AlternateTitles) != 0 {
+			t.Errorf("AlternateTitles = %q, want none", got.AlternateTitles)
+		}
+	})
+
+	t.Run("each show keeps its own", func(t *testing.T) {
+		lib := openTestLibrary(t)
+		if err := lib.AddShow(Show{TMDBID: 2734, Title: "Law & Order: Special Victims Unit", Year: 1999, AlternateTitles: []string{"SVU"}}, nil); err != nil {
+			t.Fatalf("AddShow(SVU) error = %v", err)
+		}
+		if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, AlternateTitles: []string{"BB"}}, nil); err != nil {
+			t.Fatalf("AddShow(Breaking Bad) error = %v", err)
+		}
+
+		got, err := lib.GetShow(1396)
+		if err != nil {
+			t.Fatalf("GetShow() error = %v", err)
+		}
+		if !slices.Equal(got.AlternateTitles, []string{"BB"}) {
+			t.Errorf("AlternateTitles = %q, want only Breaking Bad's", got.AlternateTitles)
+		}
+	})
+}

@@ -10,11 +10,12 @@ const SpecialsSeason = 0
 
 func ShowFromTMDB(tmdbShow tmdb.Show) Show {
 	return Show{
-		TMDBID:    tmdbShow.ID,
-		Title:     tmdbShow.Name,
-		Year:      tmdbShow.Year(),
-		AddedOn:   time.Now(),
-		Monitored: true,
+		TMDBID:          tmdbShow.ID,
+		Title:           tmdbShow.Name,
+		Year:            tmdbShow.Year(),
+		AddedOn:         time.Now(),
+		Monitored:       true,
+		AlternateTitles: tmdbShow.AlternateTitles(),
 	}
 }
 
