@@ -60,7 +60,7 @@ func MovieRules(movie library.Movie, profile quality.Profile, limits Limits) []R
 
 func EpisodeRules(show library.Show, season, episode int, profile quality.Profile, limits Limits) []Rule {
 	return []Rule{
-		MatchesTitle(show.Title),
+		MatchesTitle(show.Title, show.AlternateTitles...),
 		MatchesEpisode(season, episode),
 		QualityAllowed(profile),
 		MinimumSeeders(limits.MinimumSeeders),
@@ -105,10 +105,13 @@ func NewCandidate(result indexer.SearchResult) Candidate {
 	}
 }
 
-func MatchesTitle(title string) Rule {
-	normalized := normalize(title)
+func MatchesTitle(title string, alternates ...string) Rule {
+	var normalized []string
+	for _, name := range append([]string{title}, alternates...) {
+		normalized = append(normalized, normalize(name))
+	}
 	return func(candidate Candidate) string {
-		if normalize(candidate.Release.Title) != normalized {
+		if !slices.Contains(normalized, normalize(candidate.Release.Title)) {
 			return fmt.Sprintf("title mismatch: %s != %s", candidate.Release.Title, title)
 		}
 		return ""

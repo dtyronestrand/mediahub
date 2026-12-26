@@ -72,6 +72,7 @@ func TestMatchesTitle(t *testing.T) {
 	tests := []struct {
 		name         string
 		title        string
+		alternates   []string
 		releaseTitle string
 		wantAccepted bool
 		wantContains string
@@ -108,11 +109,32 @@ func TestMatchesTitle(t *testing.T) {
 			wantAccepted: false,
 			wantContains: "title mismatch",
 		},
+		{
+			name:         "alternate title accepted",
+			title:        "Law & Order: Special Victims Unit",
+			alternates:   []string{"Law & Order: SVU"},
+			releaseTitle: "Law.and.Order.SVU.S25E13.1080p.WEB.h264-GRP",
+			wantAccepted: true,
+		},
+		{
+			name:         "main title still accepted with alternates",
+			title:        "Law & Order: Special Victims Unit",
+			alternates:   []string{"Law & Order: SVU"},
+			releaseTitle: "Law.and.Order.Special.Victims.Unit.S25E13.1080p.WEB.h264-GRP",
+			wantAccepted: true,
+		},
+		{
+			name:         "title matching neither rejected",
+			title:        "Law & Order: Special Victims Unit",
+			alternates:   []string{"Law & Order: SVU"},
+			releaseTitle: "Law.and.Order.Organized.Crime.S04E01.1080p.WEB.h264-GRP",
+			wantAccepted: false,
+			wantContains: "title mismatch",
+		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rule := MatchesTitle(tt.title)
+			rule := MatchesTitle(tt.title, tt.alternates...)
 			candidate := NewCandidate(indexer.SearchResult{Title: tt.releaseTitle})
 			reason := rule(candidate)
 
