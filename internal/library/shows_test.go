@@ -564,3 +564,29 @@ func TestShowSearchTitles(t *testing.T) {
 		}
 	})
 }
+
+func TestEpisodeSearchQueries(t *testing.T) {
+	t.Run("main title first, then each different search title", func(t *testing.T) {
+		show := Show{
+			Title:        "Law & Order: Special Victims Unit",
+			SearchTitles: []string{"Law & Order: SVU", "Law and Order Special Victims Unit", "Law and Order SVU", "law and order svu"},
+		}
+
+		got := show.EpisodeSearchQueries(25, 13)
+
+		want := []string{"Law and Order Special Victims Unit S25E13", "Law and Order SVU S25E13"}
+		if !slices.Equal(got, want) {
+			t.Errorf("EpisodeSearchQueries() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("no search titles", func(t *testing.T) {
+		show := Show{Title: "Breaking Bad"}
+
+		got := show.EpisodeSearchQueries(1, 2)
+
+		if !slices.Equal(got, []string{"Breaking Bad S01E02"}) {
+			t.Errorf("EpisodeSearchQueries() = %q, want just the main title", got)
+		}
+	})
+}

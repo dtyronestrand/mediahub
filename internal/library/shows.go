@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -274,6 +275,20 @@ ORDER BY e.season_number`, showTMDBID)
 
 func (s Show) EpisodeSearchQuery(season, episode int) string {
 	return fmt.Sprintf("%s S%02dE%02d", searchTitle(s.Title), season, episode)
+}
+
+func (s Show) EpisodeSearchQueries(season, episode int) []string {
+	queries := []string{s.EpisodeSearchQuery(season, episode)}
+	for _, title := range s.SearchTitles {
+		query := fmt.Sprintf("%s S%02dE%02d", searchTitle(title), season, episode)
+		alreadyListed := slices.ContainsFunc(queries, func(existing string) bool {
+			return strings.EqualFold(existing, query)
+		})
+		if !alreadyListed {
+			queries = append(queries, query)
+		}
+	}
+	return queries
 }
 
 func searchTitle(title string) string {
