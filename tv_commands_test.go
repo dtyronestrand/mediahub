@@ -424,6 +424,17 @@ func TestCmdRefreshTitles(t *testing.T) {
 		if !strings.Contains(out.String(), "Saved 2 alternate titles for Breaking Bad (2008)") || !strings.Contains(out.String(), "Mi Vida Loca") {
 			t.Errorf("output = %q, want the count and the titles", out.String())
 		}
+
+		if !strings.Contains(out.String(), "Saved 2 alternate titles for Breaking Bad (2008)") || !strings.Contains(out.String(), "Mi Vida Loca") {
+			t.Errorf("output = %q, want the count and the titles", out.String())
+		}
+		if !slices.Equal(show.SearchTitles, []string{"BB"}) {
+			t.Errorf("SearchTitles = %q, want only the US title", show.SearchTitles)
+		}
+		if !strings.Contains(out.String(), "Searches will also use 1 of them") {
+			t.Errorf("output = %q, want the search titles listed", out.String())
+		}
+
 	})
 
 	t.Run("show not in library", func(t *testing.T) {

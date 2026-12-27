@@ -520,3 +520,47 @@ func TestSetShowAlternateTitles(t *testing.T) {
 		}
 	})
 }
+
+func TestShowSearchTitles(t *testing.T) {
+	lib := openTestLibrary(t)
+	show := Show{
+		TMDBID:          2734,
+		Title:           "Law & Order: Special Victims Unit",
+		Year:            1999,
+		AlternateTitles: []string{"La Ley y el Orden: UVE", "Law & Order: SVU"},
+		SearchTitles:    []string{"Law and Order SVU", "Law & Order: SVU"},
+	}
+	if err := lib.AddShow(show, nil); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+
+	t.Run("saved with the show and loaded by GetShow", func(t *testing.T) {
+		got, err := lib.GetShow(2734)
+		if err != nil {
+			t.Fatalf("GetShow() error = %v", err)
+		}
+		want := []string{"Law & Order: SVU", "Law and Order SVU"}
+		if !slices.Equal(got.SearchTitles, want) {
+			t.Errorf("SearchTitles = %q, want %q", got.SearchTitles, want)
+		}
+		if len(got.AlternateTitles) != 2 {
+			t.Errorf("AlternateTitles = %q, want the 2 alternate titles kept separately", got.AlternateTitles)
+		}
+	})
+
+	t.Run("replaced without touching the alternate titles", func(t *testing.T) {
+		if err := lib.SetShowSearchTitles(2734, []string{"SVU"}); err != nil {
+			t.Fatalf("SetShowSearchTitles() error = %v", err)
+		}
+		got, err := lib.GetShow(2734)
+		if err != nil {
+			t.Fatalf("GetShow() error = %v", err)
+		}
+		if !slices.Equal(got.SearchTitles, []string{"SVU"}) {
+			t.Errorf("SearchTitles = %q, want [SVU]", got.SearchTitles)
+		}
+		if len(got.AlternateTitles) != 2 {
+			t.Errorf("AlternateTitles = %q, want them unchanged", got.AlternateTitles)
+		}
+	})
+}

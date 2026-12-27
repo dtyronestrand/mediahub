@@ -64,6 +64,10 @@ func cmdRefreshTitles(out io.Writer, lib *library.Library, fetcher showDetailsFe
 	if err := lib.SetShowAlternateTitles(tmdbID, titles); err != nil {
 		return fmt.Errorf("saving alternate titles: %w", err)
 	}
+	searchTitles := tmdbShow.SearchTitles()
+	if err := lib.SetShowSearchTitles(tmdbID, searchTitles); err != nil {
+		return fmt.Errorf("saving search titles: %w", err)
+	}
 	if len(titles) == 0 {
 		fmt.Fprintf(out, "%s (%d) has no alternate titles on TMDB\n", show.Title, show.Year)
 		return nil
@@ -71,6 +75,14 @@ func cmdRefreshTitles(out io.Writer, lib *library.Library, fetcher showDetailsFe
 	fmt.Fprintf(out, "Saved %d alternate titles for %s (%d):\n", len(titles), show.Title, show.Year)
 	for _, title := range titles {
 		fmt.Fprintf(out, "  %s\n", title)
+	}
+	if len(searchTitles) == 0 {
+		fmt.Fprintln(out, "none are from an English-speaking country, so searches us the main title only")
+		return nil
+	}
+	fmt.Fprintf(out, "Searches will also use %d of them:\n", len(searchTitles))
+	for _, title := range searchTitles {
+		fmt.Fprintf(out, " %s\n", title)
 	}
 	return nil
 }
