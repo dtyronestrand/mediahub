@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -377,4 +378,88 @@ func TestEpisodeTagDiffersFromMovieTag(t *testing.T) {
 	if grab.EpisodeTag(1396, 2, 3) == movieTag(1396) {
 		t.Error("episode tag equals movie tag; TMDB movie and TV IDs overlap, so they must differ")
 	}
+}
+
+type stubShowDetailsFetcher struct {
+	show  tmdb.Show
+	err   error
+	calls int
+}
+
+func (s *stubShowDetailsFetcher) GetShow(showID int) (tmdb.Show, error) {
+	s.calls++
+	return s.show, s.err
+}
+
+func TestCmdRefreshTitles(t *testing.T) {
+	tmdbShow := tmdb.Show{
+		ID:   1396,
+		Name: "Breaking Bad",
+		Alternatives: tmdb.AlternativeTitles{Results: []tmdb.AlternativeTitle{
+			{Country: "US", Title: "BB"},
+			{Country: "MX", Title: "Breaking Bad: Mi Vida Loca"},
+		}},
+	}
+
+	t.Run("replaces the saved titles and prints them", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		if err := lib.SetShowAlternateTitles(1396, []string{"Old Title"}); err != nil {
+			t.Fatalf("SetShowAlternateTitles() error = %v", err)
+		}
+		var out strings.Builder
+
+		err := cmdRefreshTitles(&out, lib, &stubShowDetailsFetcher{show: tmdbShow}, 1396)
+		if err != nil {
+			t.Fatalf("cmdRefreshTitles() error = %v", err)
+		}
+
+		show, err := lib.GetShow(1396)
+		if err != nil {
+			t.Fatalf("GetShow() error = %v", err)
+		}
+		want := []string{"BB", "Breaking Bad: Mi Vida Loca"}
+		if !slices.Equal(show.AlternateTitles, want) {
+			t.Errorf("AlternateTitles = %q, want %q", show.AlternateTitles, want)
+		}
+		if !strings.Contains(out.String(), "Saved 2 alternate titles for Breaking Bad (2008)") || !strings.Contains(out.String(), "Mi Vida Loca") {
+			t.Errorf("output = %q, want the count and the titles", out.String())
+		}
+	})
+
+	t.Run("show not in library", func(t *testing.T) {
+		fetcher := &stubShowDetailsFetcher{show: tmdbShow}
+
+		err := cmdRefreshTitles(io.Discard, openBreakingBadLibrary(t), fetcher, 9999)
+		if err == nil || !strings.Contains(err.Error(), "not in library") {
+			t.Errorf("cmdRefreshTitles() error = %v, want one saying not in library", err)
+		}
+		if fetcher.calls != 0 {
+			t.Errorf("TMDB called %d times, want 0", fetcher.calls)
+		}
+	})
+
+	t.Run("TMDB fails and the saved titles are kept", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		if err := lib.SetShowAlternateTitles(1396, []string{"Old Title"}); err != nil {
+			t.Fatalf("SetShowAlternateTitles() error = %v", err)
+		}
+
+		err := cmdRefreshTitles(io.Discard, lib, &stubShowDetailsFetcher{err: errors.New("TMDB down")}, 1396)
+		if err == nil {
+			t.Fatal("cmdRefreshTitles() error = nil, want TMDB's error")
+		}
+		show, _ := lib.GetShow(1396)
+		if !slices.Equal(show.AlternateTitles, []string{"Old Title"}) {
+			t.Errorf("AlternateTitles = %q, want the old ones kept", show.AlternateTitles)
+		}
+	})
+
+	t.Run("no alternate titles on TMDB", func(t *testing.T) {
+		var out strings.Builder
+
+		err := cmdRefreshTitles(&out, openBreakingBadLibrary(t), &stubShowDetailsFetcher{show: tmdb.Show{ID: 1396, Name: "Breaking Bad"}}, 1396)
+		if err != nil || !strings.Contains(out.String(), "has no alternate titles") {
+			t.Errorf("cmdRefreshTitles() = %v, output %q; want the no-titles message", err, out.String())
+		}
+	})
 }

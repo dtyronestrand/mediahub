@@ -486,3 +486,37 @@ func TestShowAlternateTitles(t *testing.T) {
 		}
 	})
 }
+
+func TestSetShowAlternateTitles(t *testing.T) {
+	lib := openTestLibrary(t)
+	if err := lib.AddShow(Show{TMDBID: 2734, Title: "Law & Order: Special Victims Unit", Year: 1999, AlternateTitles: []string{"Old Title"}}, nil); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+
+	t.Run("replaces the saved titles", func(t *testing.T) {
+		if err := lib.SetShowAlternateTitles(2734, []string{"SVU", "Law & Order: SVU", "SVU"}); err != nil {
+			t.Fatalf("SetShowAlternateTitles() error = %v", err)
+		}
+		show, err := lib.GetShow(2734)
+		if err != nil {
+			t.Fatalf("GetShow() error = %v", err)
+		}
+		want := []string{"Law & Order: SVU", "SVU"}
+		if !slices.Equal(show.AlternateTitles, want) {
+			t.Errorf("AlternateTitles = %q, want %q", show.AlternateTitles, want)
+		}
+	})
+
+	t.Run("an empty list clears them", func(t *testing.T) {
+		if err := lib.SetShowAlternateTitles(2734, nil); err != nil {
+			t.Fatalf("SetShowAlternateTitles() error = %v", err)
+		}
+		show, err := lib.GetShow(2734)
+		if err != nil {
+			t.Fatalf("GetShow() error = %v", err)
+		}
+		if len(show.AlternateTitles) != 0 {
+			t.Errorf("AlternateTitles = %q, want none", show.AlternateTitles)
+		}
+	})
+}
