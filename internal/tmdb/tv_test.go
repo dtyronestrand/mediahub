@@ -266,3 +266,28 @@ func TestSearchShows(t *testing.T) {
 		}
 	})
 }
+func TestSearchTitles(t *testing.T) {
+	show := Show{
+		ID:   2734,
+		Name: "Law & Order: Special Victims Unit",
+		Alternatives: AlternativeTitles{Results: []AlternativeTitle{
+			{Country: "US", Title: "Law & Order: SVU"},
+			{Country: "ES", Title: "La Ley y el Orden: UVE"},
+			{Country: "GB", Title: "Law and Order SVU"},
+			{Country: "US", Title: "Law & Order: SVU"},
+			{Country: "CA", Title: "Law & Order: Special Victims Unit"},
+			{Country: "AU", Title: "  "},
+			{Country: "", Title: "SVU"},
+		}},
+	}
+
+	got := show.SearchTitles()
+
+	want := []string{"Law & Order: SVU", "Law and Order SVU"}
+	if !slices.Equal(got, want) {
+		t.Errorf("SearchTitles() = %q, want %q", got, want)
+	}
+	if all := show.AlternateTitles(); len(all) != 4 {
+		t.Errorf("AlternateTitles() = %q, want all 4 distinct titles from every country", all)
+	}
+}

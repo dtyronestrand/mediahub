@@ -173,9 +173,26 @@ func (c *Client) GetShow(showID int) (Show, error) {
 	return show, nil
 }
 
+var SearchCountries = []string{"US", "GB", "CA", "AU"}
+
 func (s Show) AlternateTitles() []string {
+	return s.alternateTitles(func(alternative AlternativeTitle) bool {
+		return true
+	})
+}
+
+func (s Show) SearchTitles() []string {
+	return s.alternateTitles(func(alternative AlternativeTitle) bool {
+		return slices.Contains(SearchCountries, alternative.Country)
+	})
+}
+
+func (s Show) alternateTitles(keep func(AlternativeTitle) bool) []string {
 	var titles []string
 	for _, alternative := range s.Alternatives.Results {
+		if !keep(alternative) {
+			continue
+		}
 		title := strings.TrimSpace(alternative.Title)
 		if title == "" || strings.EqualFold(title, s.Name) || slices.Contains(titles, title) {
 			continue
