@@ -85,3 +85,12 @@ func FromRelease(release parser.Release) Quality {
 	}
 	return result
 }
+
+func Parse(name string) (Quality, bool) {
+	for quality, qualityName := range qualityStrings {
+		if qualityName == name {
+			return quality, true
+		}
+	}
+	return Unknown, false
+}

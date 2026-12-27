@@ -173,3 +173,37 @@ func TestAllQualitiesHaveNames(t *testing.T) {
 		}
 	}
 }
+
+func TestParse(t *testing.T) {
+	tests := []struct {
+		name      string
+		input     string
+		want      Quality
+		wantFound bool
+	}{
+		{name: "WEBRip 1080p", input: "WEBRip-1080p", want: WEBRip1080p, wantFound: true},
+		{name: "Bluray 720p", input: "Bluray-720p", want: Bluray720p, wantFound: true},
+		{name: "DVD", input: "DVD", want: DVD, wantFound: true},
+		{name: "Unknown by name", input: "Unknown", want: Unknown, wantFound: true},
+		{name: "not a quality name", input: "Super-HD", want: Unknown, wantFound: false},
+		{name: "empty", input: "", want: Unknown, wantFound: false},
+		{name: "different capitals", input: "webrip-1080p", want: Unknown, wantFound: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, found := Parse(tt.input)
+			if got != tt.want || found != tt.wantFound {
+				t.Errorf("Parse(%q) = %v, %v; want %v, %v", tt.input, got, found, tt.want, tt.wantFound)
+			}
+		})
+	}
+
+	t.Run("every quality's name parses back to it", func(t *testing.T) {
+		for quality := Unknown; quality <= Bluray2160p; quality++ {
+			if got, found := Parse(quality.String()); !found || got != quality {
+				t.Errorf("Parse(%q) = %v, %v; want %v, true", quality.String(), got, found, quality)
+			}
+		}
+	})
+}
