@@ -43,6 +43,37 @@ func cmdAddShow(out io.Writer, lib *library.Library, fetcher showFetcher, tmdbID
 	return nil
 }
 
+type showDetailsFetcher interface {
+	GetShow(showID int) (tmdb.Show, error)
+}
+
+func cmdRefreshTitles(out io.Writer, lib *library.Library, fetcher showDetailsFetcher, tmdbID int) error {
+	show, err := lib.GetShow(tmdbID)
+	if err != nil {
+		if errors.Is(err, library.ErrShowNotFound) {
+			return fmt.Errorf("show %d not in library", tmdbID)
+		}
+		return fmt.Errorf("getting show from library: %w", err)
+	}
+	tmdbShow, err := fetcher.GetShow(tmdbID)
+	if err != nil {
+		return fmt.Errorf("getting show from TMDB: %w", err)
+	}
+
+	titles := tmdbShow.AlternateTitles()
+	if err := lib.SetShowAlternateTitles(tmdbID, titles); err != nil {
+		return fmt.Errorf("saving alternate titles: %w", err)
+	}
+	if len(titles) == 0 {
+		fmt.Fprintf(out, "%s (%d) has no alternate titles on TMDB\n", show.Title, show.Year)
+		return nil
+	}
+	fmt.Fprintf(out, "Saved %d alternate titles for %s (%d):\n", len(titles), show.Title, show.Year)
+	for _, title := range titles {
+		fmt.Fprintf(out, "  %s\n", title)
+	}
+	return nil
+}
 func seasonLabel(seasonNumber int) string {
 	if seasonNumber == library.SpecialsSeason {
 		return "Specials"

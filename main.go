@@ -44,6 +44,7 @@ func run() error {
 	var listBooks bool
 	var bookReleases int
 	var grabBook int
+	var refreshTitles int
 	flag.IntVar(&releases, "releases", 0, "TMDB ID of a movie to fetch releases for")
 	flag.StringVar(&addr, "addr", "localhost:8080", "Address to listen on for the API server")
 	flag.BoolVar(&serve, "serve", false, "Start the API server")
@@ -70,6 +71,7 @@ func run() error {
 	flag.BoolVar(&listBooks, "list-books", false, "List all books in the library")
 	flag.IntVar(&bookReleases, "book-releases", 0, "Hardcover ID of a book to fetch releases for")
 	flag.IntVar(&grabBook, "grab-book", 0, "Hardcover ID of a book to grab a release for")
+	flag.IntVar(&refreshTitles, "refresh-titles", 0, "Fetch and save a show's alternate titles from TMDB by TMDB ID")
 	flag.Parse()
 
 	if parseName != "" {
@@ -95,6 +97,12 @@ func run() error {
 		return cmdAddShow(os.Stdout, lib, client, addShow)
 	case removeMovie != 0:
 		return cmdRemove(os.Stdout, lib, removeMovie)
+	case refreshTitles != 0:
+		client, err := newTMDBClient()
+		if err != nil {
+			return err
+		}
+		return cmdRefreshTitles(os.Stdout, lib, client, refreshTitles)
 	case serve:
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()

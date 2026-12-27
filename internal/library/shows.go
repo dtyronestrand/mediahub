@@ -354,3 +354,27 @@ func (l *Library) showAlternateTitles(showTMDBID int) ([]string, error) {
 	}
 	return titles, nil
 }
+func (l *Library) SetShowAlternateTitles(showTMDBID int, titles []string) error {
+	transaction, err := l.database.Begin()
+	if err != nil {
+		return fmt.Errorf("starting transaction: %w", err)
+	}
+	defer transaction.Rollback()
+
+	if _, err := transaction.Exec("DELETE FROM show_alternate_titles WHERE show_tmdb_id = ?", showTMDBID); err != nil {
+		return fmt.Errorf("clearing alternate titles of show %d: %w", showTMDBID, err)
+	}
+	for _, title := range titles {
+		_, err := transaction.Exec(
+			"INSERT OR IGNORE INTO show_alternate_titles (show_tmdb_id, title) VALUES (?, ?)",
+			showTMDBID, title,
+		)
+		if err != nil {
+			return fmt.Errorf("adding alternate title %q of show %d: %w", title, showTMDBID, err)
+		}
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("committing alternate titles of show %d: %w", showTMDBID, err)
+	}
+	return nil
+}
