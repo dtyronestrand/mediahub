@@ -99,6 +99,25 @@ type Result struct {
 	Candidate decision.Candidate
 }
 
+func SearchAll(searcher Searcher, queries []string) ([]indexer.SearchResult, error) {
+	var results []indexer.SearchResult
+	seenGUIDs := make(map[string]bool)
+	for _, query := range queries {
+		found, err := searcher.SearchTV(query)
+		if err != nil {
+			return nil, fmt.Errorf("searching for %q: %w", query, err)
+		}
+		for _, result := range found {
+			if result.GUID != "" && seenGUIDs[result.GUID] {
+				continue
+			}
+			seenGUIDs[result.GUID] = true
+			results = append(results, result)
+		}
+	}
+	return results, nil
+}
+
 func Episode(lib *library.Library, searcher Searcher, adder Adder, showTMDBID, season, episode int) (Result, error) {
 	show, err := lib.GetShow(showTMDBID)
 	if err != nil {
@@ -114,7 +133,7 @@ func Episode(lib *library.Library, searcher Searcher, adder Adder, showTMDBID, s
 		return Result{}, &AlreadyDownloadingError{Query: query, ReleaseTitle: active.ReleaseTitle}
 	}
 
-	results, err := searcher.SearchTV(query)
+	results, err := SearchAll(searcher, show.EpisodeSearchQueries(season, episode))
 	if err != nil {
 		return Result{}, fmt.Errorf("searching for releases: %w", err)
 	}

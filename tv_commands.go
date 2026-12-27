@@ -82,7 +82,7 @@ func cmdRefreshTitles(out io.Writer, lib *library.Library, fetcher showDetailsFe
 	}
 	fmt.Fprintf(out, "Searches will also use %d of them:\n", len(searchTitles))
 	for _, title := range searchTitles {
-		fmt.Fprintf(out, " %s\n", title)
+		fmt.Fprintf(out, "  %s\n", title)
 	}
 	return nil
 }
@@ -124,7 +124,7 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSea
 		return fmt.Errorf("getting show from library: %w", err)
 	}
 	query := show.EpisodeSearchQuery(season, episode)
-	results, err := searcher.SearchTV(query)
+	results, err := grab.SearchAll(searcher, show.EpisodeSearchQueries(season, episode))
 	if err != nil {
 		return fmt.Errorf("searching for releases: %w", err)
 	}

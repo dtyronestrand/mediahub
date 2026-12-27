@@ -3,6 +3,7 @@ package grab
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -247,6 +248,68 @@ func TestEpisode(t *testing.T) {
 		}
 		if _, found, _ := lib.ActiveEpisodeDownload(1396, 1, 2); found {
 			t.Error("a download was recorded even though qBittorrent failed")
+		}
+	})
+}
+
+type stubQuerySearcher struct {
+	results map[string][]indexer.SearchResult
+	errs    map[string]error
+	queries []string
+}
+
+func (s *stubQuerySearcher) SearchTV(query string) ([]indexer.SearchResult, error) {
+	s.queries = append(s.queries, query)
+	return s.results[query], s.errs[query]
+}
+
+func TestSearchAll(t *testing.T) {
+	longName := indexer.SearchResult{Title: "Law.and.Order.Special.Victims.Unit.S25E13.1080p.WEB-GRP", GUID: "guid-long"}
+	shortName := indexer.SearchResult{Title: "Law.and.Order.SVU.S25E13.1080p.WEB-OTHER", GUID: "guid-short"}
+	queries := []string{"Law and Order Special Victims Unit S25E13", "Law and Order SVU S25E13"}
+
+	t.Run("runs every query and drops repeats", func(t *testing.T) {
+		searcher := &stubQuerySearcher{results: map[string][]indexer.SearchResult{
+			queries[0]: {longName},
+			queries[1]: {shortName, longName},
+		}}
+
+		got, err := SearchAll(searcher, queries)
+		if err != nil {
+			t.Fatalf("SearchAll() error = %v", err)
+		}
+
+		if !slices.Equal(searcher.queries, queries) {
+			t.Errorf("searched %q, want %q", searcher.queries, queries)
+		}
+		var gotGUIDs []string
+		for _, result := range got {
+			gotGUIDs = append(gotGUIDs, result.GUID)
+		}
+		if !slices.Equal(gotGUIDs, []string{"guid-long", "guid-short"}) {
+			t.Errorf("GUIDs = %q, want each release once, in the order found", gotGUIDs)
+		}
+	})
+
+	t.Run("releases without a GUID are all kept", func(t *testing.T) {
+		noGUID := indexer.SearchResult{Title: "Law.and.Order.SVU.S25E13.720p.HDTV-X"}
+		searcher := &stubQuerySearcher{results: map[string][]indexer.SearchResult{
+			queries[0]: {noGUID},
+			queries[1]: {noGUID},
+		}}
+
+		got, err := SearchAll(searcher, queries)
+		if err != nil || len(got) != 2 {
+			t.Errorf("SearchAll() = %d results, %v; want 2 and no error", len(got), err)
+		}
+	})
+
+	t.Run("a failed search is an error", func(t *testing.T) {
+		searcher := &stubQuerySearcher{errs: map[string]error{queries[1]: errors.New("Prowlarr down")}}
+
+		_, err := SearchAll(searcher, queries)
+		if err == nil || !strings.Contains(err.Error(), "Law and Order SVU S25E13") {
+			t.Errorf("SearchAll() error = %v, want one naming the failed query", err)
 		}
 	})
 }
