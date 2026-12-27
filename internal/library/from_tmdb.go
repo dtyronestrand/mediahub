@@ -16,6 +16,7 @@ func ShowFromTMDB(tmdbShow tmdb.Show) Show {
 		AddedOn:         time.Now(),
 		Monitored:       true,
 		AlternateTitles: tmdbShow.AlternateTitles(),
+		SearchTitles:    tmdbShow.SearchTitles(),
 	}
 }
 

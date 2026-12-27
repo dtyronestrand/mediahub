@@ -86,6 +86,10 @@ func Open(filePath string) (*Library, error) {
 		database.Close()
 		return nil, fmt.Errorf("creating show_alternate_titles table: %w", err)
 	}
+	if _, err = database.Exec(createShowSearchTitlesTable); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("creating show_search_titles_table: %w", err)
+	}
 	if _, err = database.Exec(createEpisodesTable); err != nil {
 		database.Close()
 		return nil, fmt.Errorf("creating episodes table: %w", err)
@@ -216,6 +220,10 @@ func (l *Library) GetShow(tmdbID int) (Show, error) {
 		return Show{}, fmt.Errorf("getting show %d: %w", tmdbID, err)
 	}
 	show.AlternateTitles, err = l.showAlternateTitles(tmdbID)
+	if err != nil {
+		return Show{}, err
+	}
+	show.SearchTitles, err = l.showSearchTitles(tmdbID)
 	if err != nil {
 		return Show{}, err
 	}

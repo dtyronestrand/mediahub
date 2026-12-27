@@ -39,6 +39,12 @@ CREATE TABLE IF NOT EXISTS show_alternate_titles (
 	PRIMARY KEY (show_tmdb_id, title)
 )
 `
+const createShowSearchTitlesTable = `
+CREATE TABLE IF NOT EXISTS show_search_titles (
+show_tmdb_id INTEGER NOT NULL REFERENCES shows(tmdb_id) ON DELETE CASCADE,
+title TEXT NOT NULL,
+PRIMARY KEY (show_tmdb_id, title)
+)`
 
 type Episode struct {
 	ShowTMDBID    int
@@ -56,6 +62,7 @@ type Show struct {
 	AddedOn         time.Time
 	Monitored       bool
 	AlternateTitles []string
+	SearchTitles    []string
 }
 
 func (l *Library) AddShow(show Show, episodes []Episode) error {
@@ -87,6 +94,15 @@ func (l *Library) AddShow(show Show, episodes []Episode) error {
 		)
 		if err != nil {
 			return fmt.Errorf("adding alternate title %q of show %d: %w", title, show.TMDBID, err)
+		}
+	}
+
+	for _, title := range show.SearchTitles {
+		_, err = transaction.Exec(
+			"INSERT OR IGNORE INTO show_search_titles (show_tmdb_id, title) VALUES (?, ?)", show.TMDBID, title,
+		)
+		if err != nil {
+			return fmt.Errorf("adding search title %q of show %d: %w", title, show.TMDBID, err)
 		}
 	}
 
@@ -375,6 +391,52 @@ func (l *Library) SetShowAlternateTitles(showTMDBID int, titles []string) error 
 	}
 	if err := transaction.Commit(); err != nil {
 		return fmt.Errorf("committing alternate titles of show %d: %w", showTMDBID, err)
+	}
+	return nil
+}
+
+func (l *Library) showSearchTitles(showTMDBID int) ([]string, error) {
+	rows, err := l.database.Query("SELECT title FROM show_search_titles WHERE show_tmdb_id = ? ORDER BY title", showTMDBID)
+	if err != nil {
+		return nil, fmt.Errorf("querying search titles of show %d: %w", showTMDBID, err)
+	}
+	defer rows.Close()
+
+	var titles []string
+	for rows.Next() {
+		var title string
+		if err := rows.Scan(&title); err != nil {
+			return nil, fmt.Errorf("scanning search title of show %d: %w", showTMDBID, err)
+		}
+		titles = append(titles, title)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating search titles of show %d: %w", showTMDBID, err)
+	}
+	return titles, nil
+}
+
+func (l *Library) SetShowSearchTitles(showTMDBID int, titles []string) error {
+	transaction, err := l.database.Begin()
+	if err != nil {
+		return fmt.Errorf("starting transaction: %w", err)
+	}
+	defer transaction.Rollback()
+
+	if _, err := transaction.Exec("DELETE FROM show_search_titles WHERE show_tmdb_id = ?", showTMDBID); err != nil {
+		return fmt.Errorf("clearing search titles of show %d: %w", showTMDBID, err)
+	}
+	for _, title := range titles {
+		_, err := transaction.Exec(
+			"INSERT OR IGNORE INTO show_search_titles (show_tmdb_id, title) VALUES (?, ?)",
+			showTMDBID, title,
+		)
+		if err != nil {
+			return fmt.Errorf("adding search title %q of show %d: %w", title, showTMDBID, err)
+		}
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("committing search titles of show %d: %w", showTMDBID, err)
 	}
 	return nil
 }
