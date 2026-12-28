@@ -248,3 +248,15 @@ func NotPreviouslyFailed(failedGUIDs []string) Rule {
 		return ""
 	}
 }
+
+func UpgradesFrom(profile quality.Profile, current quality.Quality) Rule {
+	return func(candidate Candidate) string {
+		if profile.MeetsCutoff(current) {
+			return fmt.Sprintf("%s on disk already meets cutoff %s", current, profile.Cutoff)
+		}
+		if candidate.Quality <= current {
+			return fmt.Sprintf("not an upgrade over %s on disk", current)
+		}
+		return ""
+	}
+}

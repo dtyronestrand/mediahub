@@ -1046,3 +1046,33 @@ func TestEpisodeRules(t *testing.T) {
 		}
 	})
 }
+
+func TestUpgradesFrom(t *testing.T) {
+	profile := quality.DefaultProfile()
+	tests := []struct {
+		name         string
+		current      quality.Quality
+		candidate    quality.Quality
+		wantAccepted bool
+		wantContains string
+	}{
+		{name: "better quality accepted", current: quality.WEBRip1080p, candidate: quality.WEBDL1080p, wantAccepted: true},
+		{name: "much better quality accepted", current: quality.HDTV720p, candidate: quality.Bluray1080p, wantAccepted: true},
+		{name: "same quality rejected", current: quality.WEBRip1080p, candidate: quality.WEBRip1080p, wantContains: "not an upgrade over WEBRip-1080p"},
+		{name: "worse quality rejected", current: quality.WEBRip1080p, candidate: quality.HDTV720p, wantContains: "not an upgrade over WEBRip-1080p"},
+		{name: "file at the cutoff rejects everything", current: quality.Bluray1080p, candidate: quality.Bluray2160p, wantContains: "already meets cutoff Bluray-1080p"},
+		{name: "unknown file quality can be upgraded", current: quality.Unknown, candidate: quality.HDTV720p, wantAccepted: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reason := UpgradesFrom(profile, tt.current)(Candidate{Quality: tt.candidate})
+			if tt.wantAccepted && reason != "" {
+				t.Errorf("%s over %s rejected with %q, want accepted", tt.candidate, tt.current, reason)
+			}
+			if !tt.wantAccepted && !strings.Contains(reason, tt.wantContains) {
+				t.Errorf("%s over %s gave %q, want it to contain %q", tt.candidate, tt.current, reason, tt.wantContains)
+			}
+		})
+	}
+}
