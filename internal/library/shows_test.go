@@ -590,3 +590,41 @@ func TestEpisodeSearchQueries(t *testing.T) {
 		}
 	})
 }
+
+func TestEpisodeFileFor(t *testing.T) {
+	lib := openTestLibrary(t)
+	episodes := []Episode{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Monitored: true},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "Cat's in the Bag...", Monitored: true},
+	}
+	if err := lib.AddShow(Show{TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}, episodes); err != nil {
+		t.Fatalf("AddShow() error = %v", err)
+	}
+	saved := EpisodeFile{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 1, Path: "/tv/pilot.mkv", Quality: "WEBRip-1080p", SizeBytes: 1600}
+	if err := lib.SaveEpisodeFile(saved); err != nil {
+		t.Fatalf("SaveEpisodeFile() error = %v", err)
+	}
+
+	t.Run("episode with a file", func(t *testing.T) {
+		got, found, err := lib.EpisodeFileFor(1396, 1, 1)
+		if err != nil {
+			t.Fatalf("EpisodeFileFor() error = %v", err)
+		}
+		if !found {
+			t.Fatal("EpisodeFileFor() found = false, want true")
+		}
+		if got.Path != saved.Path || got.Quality != saved.Quality || got.SizeBytes != saved.SizeBytes || got.EpisodeNumber != 1 {
+			t.Errorf("EpisodeFileFor() = %+v, want the saved pilot file", got)
+		}
+		if got.ImportedAt.IsZero() {
+			t.Error("ImportedAt is zero, want the time it was saved")
+		}
+	})
+
+	t.Run("episode without a file", func(t *testing.T) {
+		_, found, err := lib.EpisodeFileFor(1396, 1, 2)
+		if err != nil || found {
+			t.Errorf("EpisodeFileFor() found = %v, error = %v; want not found and no error", found, err)
+		}
+	})
+}

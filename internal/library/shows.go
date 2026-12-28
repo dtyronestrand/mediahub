@@ -241,6 +241,22 @@ type SeasonProgress struct {
 	OnDisk       int
 }
 
+func (l *Library) EpisodeFileFor(showTMDBID, season, episode int) (EpisodeFile, bool, error) {
+	file := EpisodeFile{ShowTMDBID: showTMDBID, SeasonNumber: season, EpisodeNumber: episode}
+	err := l.database.QueryRow(
+		`SELECT path, quality, size_bytes, imported_at
+		FROM episode_files
+		WHERE show_tmdb_id = ? AND season_number = ? AND episode_number = ?`,
+		showTMDBID, season, episode,
+	).Scan(&file.Path, &file.Quality, &file.SizeBytes, &file.ImportedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return EpisodeFile{}, false, nil
+	}
+	if err != nil {
+		return EpisodeFile{}, false, fmt.Errorf("getting.file for S%02dE%02d of show %d: %w", season, episode, showTMDBID, err)
+	}
+	return file, true, nil
+}
 func (l *Library) SeasonProgressFor(showTMDBID int) ([]SeasonProgress, error) {
 	rows, err := l.database.Query(`SELECT
 	e.season_number,
