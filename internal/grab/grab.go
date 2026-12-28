@@ -118,7 +118,7 @@ func SearchAll(searcher Searcher, queries []string) ([]indexer.SearchResult, err
 	return results, nil
 }
 
-func Episode(lib *library.Library, searcher Searcher, adder Adder, showTMDBID, season, episode int) (Result, error) {
+func Episode(lib *library.Library, searcher Searcher, adder Adder, profile quality.Profile, showTMDBID, season, episode int) (Result, error) {
 	show, err := lib.GetShow(showTMDBID)
 	if err != nil {
 		return Result{}, fmt.Errorf("getting show from library: %w", err)
@@ -142,8 +142,16 @@ func Episode(lib *library.Library, searcher Searcher, adder Adder, showTMDBID, s
 	if err != nil {
 		return Result{}, fmt.Errorf("checking for failed downloads: %w", err)
 	}
-	rules := decision.EpisodeRules(show, season, episode, quality.DefaultProfile(), decision.DefaultEpisodeLimits())
+	rules := decision.EpisodeRules(show, season, episode, profile, decision.DefaultEpisodeLimits())
 	rules = append(rules, decision.NotPreviouslyFailed(failedGUIDs))
+	file, hasFile, err := lib.EpisodeFileFor(showTMDBID, season, episode)
+	if err != nil {
+		return Result{}, fmt.Errorf("checking for an existing file: %w", err)
+	}
+	if hasFile {
+		current, _ := quality.Parse(file.Quality)
+		rules = append(rules, decision.UpgradesFrom(profile, current))
+	}
 	best, ok := decision.Best(decision.Evaluate(candidates, rules))
 	if !ok {
 		return Result{}, &NoAcceptableReleaseError{Query: query}

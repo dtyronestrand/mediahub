@@ -11,6 +11,7 @@ import (
 
 	"github.com/dtyronestrand/mediahub/internal/grab"
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/quality"
 	"github.com/dtyronestrand/mediahub/internal/tmdb"
 )
 
@@ -300,7 +301,7 @@ func (s *Server) handleGrabEpisode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid episode number", http.StatusBadRequest)
 		return
 	}
-	result, err := grab.Episode(s.movieLibrary, s.episodeSearcher, s.downloader, showTMDBID, season, episode)
+	result, err := grab.Episode(s.movieLibrary, s.episodeSearcher, s.downloader, quality.DefaultProfile(), showTMDBID, season, episode)
 
 	var already *grab.AlreadyDownloadingError
 	var noRelease *grab.NoAcceptableReleaseError

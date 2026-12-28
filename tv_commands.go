@@ -140,7 +140,14 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSea
 	}
 	rules := decision.EpisodeRules(show, season, episode, profile, decision.DefaultEpisodeLimits())
 	rules = append(rules, decision.NotPreviouslyFailed(failedGUIDs))
-
+	file, hasFile, err := lib.EpisodeFileFor(showTMDBID, season, episode)
+	if err != nil {
+		return fmt.Errorf("checking for an existing file: %w", err)
+	}
+	if hasFile {
+		current, _ := quality.Parse(file.Quality)
+		rules = append(rules, decision.UpgradesFrom(profile, current))
+	}
 	decisions := decision.Evaluate(candidate, rules)
 	heading := fmt.Sprintf("%s [profile: %s]", query, profile.Name)
 	printReleaseDecisions(out, heading, decisions, formatCandidate)
@@ -148,7 +155,7 @@ func cmdEpisodeReleases(out io.Writer, lib *library.Library, searcher episodeSea
 }
 
 func cmdGrabEpisode(out io.Writer, lib *library.Library, searcher episodeSearcher, downloader torrentAdder, showTMDBID, season, episode int) error {
-	result, err := grab.Episode(lib, searcher, downloader, showTMDBID, season, episode)
+	result, err := grab.Episode(lib, searcher, downloader, quality.DefaultProfile(), showTMDBID, season, episode)
 
 	var already *grab.AlreadyDownloadingError
 	var noRelease *grab.NoAcceptableReleaseError

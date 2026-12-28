@@ -9,6 +9,7 @@ import (
 
 	"github.com/dtyronestrand/mediahub/internal/indexer"
 	"github.com/dtyronestrand/mediahub/internal/library"
+	"github.com/dtyronestrand/mediahub/internal/quality"
 )
 
 func TestEpisodeTag(t *testing.T) {
@@ -99,7 +100,7 @@ func TestEpisode(t *testing.T) {
 		searcher := &stubSearcher{results: []indexer.SearchResult{goodRelease}}
 		adder := &stubAdder{}
 
-		result, err := Episode(lib, searcher, adder, 1396, 1, 2)
+		result, err := Episode(lib, searcher, adder, quality.DefaultProfile(), 1396, 1, 2)
 		if err != nil {
 			t.Fatalf("Episode() error = %v", err)
 		}
@@ -156,7 +157,7 @@ func TestEpisode(t *testing.T) {
 		searcher := &stubSearcher{results: []indexer.SearchResult{goodRelease, otherRelease}}
 		adder := &stubAdder{}
 
-		result, err := Episode(lib, searcher, adder, 1396, 1, 2)
+		result, err := Episode(lib, searcher, adder, quality.DefaultProfile(), 1396, 1, 2)
 		if err != nil {
 			t.Fatalf("Episode() error = %v", err)
 		}
@@ -185,7 +186,7 @@ func TestEpisode(t *testing.T) {
 		searcher := &stubSearcher{results: []indexer.SearchResult{goodRelease}}
 		adder := &stubAdder{}
 
-		_, err := Episode(lib, searcher, adder, 1396, 1, 2)
+		_, err := Episode(lib, searcher, adder, quality.DefaultProfile(), 1396, 1, 2)
 
 		var already *AlreadyDownloadingError
 		if !errors.As(err, &already) {
@@ -206,7 +207,7 @@ func TestEpisode(t *testing.T) {
 		searcher := &stubSearcher{results: []indexer.SearchResult{wrongEpisode}}
 		adder := &stubAdder{}
 
-		_, err := Episode(lib, searcher, adder, 1396, 1, 2)
+		_, err := Episode(lib, searcher, adder, quality.DefaultProfile(), 1396, 1, 2)
 
 		var noRelease *NoAcceptableReleaseError
 		if !errors.As(err, &noRelease) {
@@ -226,7 +227,7 @@ func TestEpisode(t *testing.T) {
 	t.Run("show not in library", func(t *testing.T) {
 		lib := openBreakingBadLibrary(t)
 
-		_, err := Episode(lib, &stubSearcher{}, &stubAdder{}, 9999, 1, 1)
+		_, err := Episode(lib, &stubSearcher{}, &stubAdder{}, quality.DefaultProfile(), 9999, 1, 1)
 
 		if !errors.Is(err, library.ErrShowNotFound) {
 			t.Fatalf("Episode() error = %v, want ErrShowNotFound", err)
@@ -238,7 +239,7 @@ func TestEpisode(t *testing.T) {
 		searcher := &stubSearcher{results: []indexer.SearchResult{goodRelease}}
 		adder := &stubAdder{addErr: errors.New("connection refused")}
 
-		_, err := Episode(lib, searcher, adder, 1396, 1, 2)
+		_, err := Episode(lib, searcher, adder, quality.DefaultProfile(), 1396, 1, 2)
 
 		if err == nil {
 			t.Fatal("Episode() error = nil, want an error")
