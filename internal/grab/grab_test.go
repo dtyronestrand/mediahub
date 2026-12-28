@@ -314,3 +314,78 @@ func TestSearchAll(t *testing.T) {
 		}
 	})
 }
+func TestEpisodeUpgrades(t *testing.T) {
+	const mib = int64(1 << 20)
+	webRip := indexer.SearchResult{
+		Title:       "Breaking.Bad.S01E02.1080p.WEBRip.x264-RIP",
+		GUID:        "guid-webrip",
+		SizeBytes:   900 * mib,
+		Seeders:     90,
+		DownloadURL: "https://indexer.example/download/webrip",
+	}
+	webDL := indexer.SearchResult{
+		Title:       "Breaking.Bad.S01E02.1080p.WEB-DL.x264-DL",
+		GUID:        "guid-webdl",
+		SizeBytes:   900 * mib,
+		Seeders:     10,
+		DownloadURL: "https://indexer.example/download/webdl",
+	}
+	libraryWithFile := func(t *testing.T, fileQuality string) *library.Library {
+		t.Helper()
+		lib := openBreakingBadLibrary(t)
+		err := lib.SaveEpisodeFile(library.EpisodeFile{ShowTMDBID: 1396, SeasonNumber: 1, EpisodeNumber: 2, Path: "/tv/s01e02.mkv", Quality: fileQuality, SizeBytes: 1})
+		if err != nil {
+			t.Fatalf("SaveEpisodeFile() error = %v", err)
+		}
+		return lib
+	}
+
+	t.Run("grabs only an upgrade over the file on disk", func(t *testing.T) {
+		lib := libraryWithFile(t, "WEBRip-1080p")
+		searcher := &stubSearcher{results: []indexer.SearchResult{webRip, webDL}}
+		adder := &stubAdder{}
+
+		result, err := Episode(lib, searcher, adder, quality.DefaultProfile(), 1396, 1, 2)
+		if err != nil {
+			t.Fatalf("Episode() error = %v", err)
+		}
+		if adder.lastURL != webDL.DownloadURL || result.Download.GUID != webDL.GUID {
+			t.Errorf("sent %q, recorded %q; want the WEB-DL upgrade", adder.lastURL, result.Download.GUID)
+		}
+	})
+
+	t.Run("nothing grabbed once the file meets the cutoff", func(t *testing.T) {
+		lib := libraryWithFile(t, "Bluray-1080p")
+		adder := &stubAdder{}
+
+		_, err := Episode(lib, &stubSearcher{results: []indexer.SearchResult{webRip, webDL}}, adder, quality.DefaultProfile(), 1396, 1, 2)
+
+		var noRelease *NoAcceptableReleaseError
+		if !errors.As(err, &noRelease) {
+			t.Fatalf("Episode() error = %v, want *NoAcceptableReleaseError", err)
+		}
+		if adder.addCalls != 0 {
+			t.Errorf("add calls = %d, want 0", adder.addCalls)
+		}
+	})
+
+	t.Run("uses the profile it is given", func(t *testing.T) {
+		lib := libraryWithFile(t, "WEBRip-1080p")
+		webRipCutoff := quality.Profile{
+			Name:    "WEBRip is enough",
+			Allowed: []quality.Quality{quality.WEBRip1080p, quality.WEBDL1080p},
+			Cutoff:  quality.WEBRip1080p,
+		}
+		adder := &stubAdder{}
+
+		_, err := Episode(lib, &stubSearcher{results: []indexer.SearchResult{webRip, webDL}}, adder, webRipCutoff, 1396, 1, 2)
+
+		var noRelease *NoAcceptableReleaseError
+		if !errors.As(err, &noRelease) {
+			t.Fatalf("Episode() error = %v, want *NoAcceptableReleaseError because WEBRip-1080p meets this profile's cutoff", err)
+		}
+		if adder.addCalls != 0 {
+			t.Errorf("add calls = %d, want 0", adder.addCalls)
+		}
+	})
+}
