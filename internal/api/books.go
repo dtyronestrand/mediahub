@@ -149,6 +149,7 @@ func (s *Server) handleAddBook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Book search is not configured", http.StatusServiceUnavailable)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var body addBookRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, `request body must be JSON like {"hardcoverId": 427578}`, http.StatusBadRequest)
@@ -278,7 +279,7 @@ func (s *Server) handleGrabBook(w http.ResponseWriter, r *http.Request) {
 	}
 	book, err := s.movieLibrary.GetBook(hardcoverID)
 	if err != nil {
-		log.Printf("reading book %d after gab: %v", hardcoverID, err)
+		log.Printf("reading book %d after grab: %v", hardcoverID, err)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)

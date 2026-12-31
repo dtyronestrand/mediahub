@@ -93,6 +93,7 @@ type addShowRequest struct {
 }
 
 func (s *Server) handleAddShow(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var body addShowRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, `request body must be JSON like {"tmdbId": 12345}`, http.StatusBadRequest)
@@ -292,12 +293,12 @@ func (s *Server) handleGrabEpisode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	season, err := strconv.Atoi(r.PathValue("season"))
-	if err != nil {
+	if err != nil || season < 0 {
 		http.Error(w, "Invalid season number", http.StatusBadRequest)
 		return
 	}
 	episode, err := strconv.Atoi(r.PathValue("episode"))
-	if err != nil {
+	if err != nil || episode < 1 {
 		http.Error(w, "Invalid episode number", http.StatusBadRequest)
 		return
 	}

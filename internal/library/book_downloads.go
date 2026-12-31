@@ -107,7 +107,7 @@ func (l *Library) ActiveBookDownloads() ([]BookDownload, error) {
 		download, err := scanBookDownload(rows)
 		if err != nil {
 
-			return nil, fmt.Errorf("scanning activebook download: %w", err)
+			return nil, fmt.Errorf("scanning active book download: %w", err)
 
 		}
 		downloads = append(downloads, download)

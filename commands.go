@@ -44,13 +44,42 @@ func movieTag(tmdbID int) string {
 
 func findTorrentByTag(torrents []qbittorrent.Torrent, tag string) (qbittorrent.Torrent, bool) {
 	for _, torrent := range torrents {
-		for _, torrentTag := range strings.Split(torrent.Tags, ",") {
-			if strings.TrimSpace(torrentTag) == tag {
-				return torrent, true
-			}
+		if hasTorrentTag(torrent, tag) {
+			return torrent, true
 		}
 	}
 	return qbittorrent.Torrent{}, false
+}
+
+func hasTorrentTag(torrent qbittorrent.Torrent, tag string) bool {
+	for _, torrentTag := range strings.Split(torrent.Tags, ",") {
+		if strings.TrimSpace(torrentTag) == tag {
+			return true
+		}
+	}
+	return false
+}
+
+func findCompletedTorrentByTag(torrents []qbittorrent.Torrent, tag string, grabbedAt time.Time) (qbittorrent.Torrent, bool) {
+	cutoff := grabbedAt.Truncate(time.Second)
+	var best qbittorrent.Torrent
+	found := false
+	for _, torrent := range torrents {
+		if !hasTorrentTag(torrent, tag) || torrent.Progress < 1 {
+			continue
+		}
+		if torrent.CompletionOn > 0 && time.Unix(torrent.CompletionOn, 0).Before(cutoff) {
+			continue
+		}
+		if torrent.CompletionOn <= 0 && torrent.AddedOn > 0 && time.Unix(torrent.AddedOn, 0).Before(cutoff) {
+			continue
+		}
+		if !found || torrent.CompletionOn > best.CompletionOn {
+			best = torrent
+			found = true
+		}
+	}
+	return best, found
 }
 
 func cmdParse(out io.Writer, releaseName string) error {
@@ -259,6 +288,7 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 	}
 	downloader, downloaderErr := newDownloadClient()
 	libraryFolder, libraryFolderErr := moviesPath()
+	var monitorDone chan struct{}
 	switch {
 	case downloaderErr != nil:
 		log.Printf("download monitoring disabled: %v", downloaderErr)
@@ -282,15 +312,22 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		} else {
 			lister.paths = paths
 		}
-		go monitorDownloads(ctx, downloadCheckInterval, func() {
-			logDownloadCheck(lib, lister, libraryFolder)
-			if showsFolderErr == nil {
-				logEpisodeDownloadCheck(lib, lister, showsFolder)
-			}
-			if booksFolderErr == nil {
-				logBookDownloadCheck(lib, lister, booksFolder)
-			}
-		})
+		monitorDone = make(chan struct{})
+		go func() {
+			defer close(monitorDone)
+			monitorDownloads(ctx, downloadCheckInterval, func() {
+				if lister.usenet != nil {
+					logUsenetFailures(lib, lister.usenet)
+				}
+				logDownloadCheck(lib, lister, libraryFolder)
+				if showsFolderErr == nil {
+					logEpisodeDownloadCheck(lib, lister, showsFolder)
+				}
+				if booksFolderErr == nil {
+					logBookDownloadCheck(lib, lister, booksFolder)
+				}
+			})
+		}()
 		log.Printf("checking downloads every %s, importing to %s", downloadCheckInterval, libraryFolder)
 
 		if showsFolderErr == nil {
@@ -298,9 +335,6 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		}
 		if booksFolderErr == nil {
 			log.Printf("importing books to %s", booksFolder)
-		}
-		if lister.usenet != nil {
-			logUsenetFailures(lib, lister.usenet)
 		}
 	}
 	switch {
@@ -316,7 +350,7 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 
 	bookClient, bookClientErr := newHardcoverClient()
 	if bookClientErr != nil {
-		log.Printf("book seaarch disabled: %v", bookClientErr)
+		log.Printf("book search disabled: %v", bookClientErr)
 	} else {
 		server.EnableBookCatalog(bookClient)
 	}
@@ -324,8 +358,9 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 	routes.Handle("/api/", server)
 	routes.Handle("/", spaHandler(webFolder))
 	httpServer := &http.Server{
-		Addr:    address,
-		Handler: routes,
+		Addr:              address,
+		Handler:           routes,
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	shutdownFinished := make(chan struct{})
@@ -347,6 +382,9 @@ func cmdServe(ctx context.Context, lib *library.Library, address string) error {
 		return err
 	}
 	<-shutdownFinished
+	if monitorDone != nil {
+		<-monitorDone
+	}
 	return nil
 }
 

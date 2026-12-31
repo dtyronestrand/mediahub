@@ -108,8 +108,8 @@ func TestEpisode(t *testing.T) {
 		if searcher.lastQuery != "Breaking Bad S01E02" {
 			t.Errorf("search query = %q, want %q", searcher.lastQuery, "Breaking Bad S01E02")
 		}
-		if adder.addCalls != 1 || adder.lastURL != goodRelease.DownloadURL {
-			t.Errorf("AddTorrent calls = %d, url = %q; want 1 call with the release's URL", adder.addCalls, adder.lastURL)
+		if adder.loginCalls != 1 || adder.addCalls != 1 || adder.lastURL != goodRelease.DownloadURL {
+			t.Errorf("Login calls = %d, AddTorrent calls = %d, url = %q; want 1 login and 1 add with the release's URL", adder.loginCalls, adder.addCalls, adder.lastURL)
 		}
 		if adder.lastCategory != Category || adder.lastTag != "tv-1396-s01e02" {
 			t.Errorf("category = %q, tag = %q; want %q and %q", adder.lastCategory, adder.lastTag, Category, "tv-1396-s01e02")
@@ -231,6 +231,34 @@ func TestEpisode(t *testing.T) {
 
 		if !errors.Is(err, library.ErrShowNotFound) {
 			t.Fatalf("Episode() error = %v, want ErrShowNotFound", err)
+		}
+	})
+
+	t.Run("Usenet episode grab does not log in to qBittorrent", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		usenetRelease := indexer.SearchResult{
+			Title:       "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP",
+			GUID:        "guid-usenet",
+			SizeBytes:   900 * mib,
+			Protocol:    indexer.ProtocolUsenet,
+			DownloadURL: "https://prowlarr.example/download/usenet",
+		}
+		searcher := &stubSearcher{results: []indexer.SearchResult{usenetRelease}}
+		torrents := &stubAdder{loginErr: errors.New("qBittorrent offline")}
+		usenet := &stubBothAdder{}
+
+		result, err := Episode(lib, searcher, Downloaders{Torrents: torrents, Usenet: usenet}, quality.DefaultProfile(), 1396, 1, 2)
+		if err != nil {
+			t.Fatalf("Episode() error = %v", err)
+		}
+		if torrents.loginCalls != 0 || torrents.addCalls != 0 {
+			t.Errorf("qBittorrent loginCalls = %d, addCalls = %d; want 0 and 0", torrents.loginCalls, torrents.addCalls)
+		}
+		if usenet.urlCalls != 1 || usenet.lastJob != "tv-1396-s01e02" {
+			t.Errorf("SABnzbd urlCalls = %d, job = %q; want 1 call with tv-1396-s01e02", usenet.urlCalls, usenet.lastJob)
+		}
+		if result.Download.GUID != usenetRelease.GUID {
+			t.Errorf("recorded GUID = %q, want %q", result.Download.GUID, usenetRelease.GUID)
 		}
 	})
 

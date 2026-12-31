@@ -18,6 +18,10 @@ func importEpisodeDownload(lib *library.Library, download library.EpisodeDownloa
 	if err != nil {
 		return "", fmt.Errorf("looking up show %d: %w", download.ShowTMDBID, err)
 	}
+	existingFile, hadExistingFile, err := lib.EpisodeFileFor(show.TMDBID, download.SeasonNumber, download.EpisodeNumber)
+	if err != nil {
+		return "", fmt.Errorf("checking existing episode file: %w", err)
+	}
 	sourcePath, err := importer.FindMovieFile(contentPath)
 	if err != nil {
 		return "", err
@@ -48,6 +52,11 @@ func importEpisodeDownload(lib *library.Library, download library.EpisodeDownloa
 	if err != nil {
 		return "", fmt.Errorf("saving episode file: %w", err)
 	}
+	if hadExistingFile && existingFile.Path != "" && existingFile.Path != destinationPath {
+		if err := os.Remove(existingFile.Path); err != nil && !os.IsNotExist(err) {
+			log.Printf("removing replaced episode file %s: %v", existingFile.Path, err)
+		}
+	}
 	return destinationPath, nil
 
 }
@@ -71,11 +80,8 @@ func checkEpisodeDownloads(lib *library.Library, lister torrentLister, tvPath st
 	var completed []library.EpisodeDownload
 	for _, download := range downloads {
 		tag := grab.EpisodeTag(download.ShowTMDBID, download.SeasonNumber, download.EpisodeNumber)
-		torrent, found := findTorrentByTag(torrents, tag)
+		torrent, found := findCompletedTorrentByTag(torrents, tag, download.GrabbedAt)
 		if !found {
-			continue
-		}
-		if torrent.Progress < 1 {
 			continue
 		}
 		importedPath, err := importEpisodeDownload(lib, download, torrent.ContentPath, tvPath)
@@ -97,7 +103,7 @@ func checkEpisodeDownloads(lib *library.Library, lister torrentLister, tvPath st
 func logEpisodeDownloadCheck(lib *library.Library, lister torrentLister, tvPath string) {
 	completed, err := checkEpisodeDownloads(lib, lister, tvPath)
 	for _, download := range completed {
-		log.Printf("episodedownload finished: %s", download.ReleaseTitle)
+		log.Printf("episode download finished: %s", download.ReleaseTitle)
 	}
 	if err != nil {
 		log.Printf("checking episode downloads: %v", err)

@@ -253,7 +253,7 @@ func (l *Library) EpisodeFileFor(showTMDBID, season, episode int) (EpisodeFile, 
 		return EpisodeFile{}, false, nil
 	}
 	if err != nil {
-		return EpisodeFile{}, false, fmt.Errorf("getting.file for S%02dE%02d of show %d: %w", season, episode, showTMDBID, err)
+		return EpisodeFile{}, false, fmt.Errorf("getting file for S%02dE%02d of show %d: %w", season, episode, showTMDBID, err)
 	}
 	return file, true, nil
 }

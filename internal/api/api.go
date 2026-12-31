@@ -184,6 +184,7 @@ func (s *Server) handleListMovies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var body addMovieRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, `request body must be JSON like {"tmdbId": 12345}`, http.StatusBadRequest)

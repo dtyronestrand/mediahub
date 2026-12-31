@@ -18,7 +18,12 @@
         >
         <details>
             <summary>{{ seasonLine(season) }}</summary>
-            <SeasonEpisodes :show-tmdb-id="show.tmdbId" :episodes="season.episodes" :seasonNumber="season.seasonNumber" />
+            <SeasonEpisodes
+              :show-tmdb-id="show.tmdbId"
+              :episodes="season.episodes"
+              :season-number="season.seasonNumber"
+              @grabbed="emit('grabbed')"
+            />
         </details>
         </li>
       </ul>
@@ -27,9 +32,9 @@
 </template>
 
 <script setup lang="ts">
-import {ref, watch} from "vue";
-import {fetchShow} from "@/api";
-import type {Season, ShowDetail} from "@/api";
+import { onUnmounted, ref, watch } from "vue";
+import { fetchShow } from "@/api";
+import type { Season, ShowDetail } from "@/api";
 import Loader from "./Loader.vue";
 import SeasonEpisodes from "./SeasonEpisodes.vue";
 const props = defineProps<{
@@ -38,25 +43,46 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    close: [];  
+    close: [];
+    grabbed: [];
 }>();
 
 const show = ref<ShowDetail | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
+let activeController: AbortController | null = null;
+let latestRequestId = 0;
 
 async function loadShow(tmdbId: number) {
+    activeController?.abort();
+    const controller = new AbortController();
+    activeController = controller;
+    const requestId = ++latestRequestId;
+
     loading.value = true;
     error.value = null;
     try {
-        show.value = await fetchShow(tmdbId);
+        const fetched = await fetchShow(tmdbId, controller.signal);
+        if (requestId !== latestRequestId) {
+            return;
+        }
+        show.value = fetched;
     } catch (err) {
+        if (controller.signal.aborted || requestId !== latestRequestId) {
+            return;
+        }
         show.value = null;
         error.value = err instanceof Error ? err.message : String(err);
     } finally {
-        loading.value = false;
+        if (requestId === latestRequestId) {
+            loading.value = false;
+        }
     }
 }
+
+onUnmounted(() => {
+    activeController?.abort();
+});
 
 watch(
     () => [props.tmdbId, props.refreshKey] as const, 

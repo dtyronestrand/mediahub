@@ -1,11 +1,11 @@
 <template>
-  <!-- Polling runs while hidden; the panel appears only while something is downloading. -->
-  <section v-if="downloads.length > 0" class="downloads" aria-labelledby="downloads-title">
+  <!-- Polling runs while hidden; the panel appears while downloading or if polling fails. -->
+  <section v-if="downloads.length > 0 || error" class="downloads" aria-labelledby="downloads-title">
     <div class="lcars-text-bar">
       <h2 id="downloads-title">Downloads</h2>
     </div>
     <p v-if="error" class="status-line is-error">Downloads not refreshed: {{ error }}</p>
-    <div class="lcars-table-wrapper">
+    <div v-if="downloads.length > 0" class="lcars-table-wrapper">
         <table class="lcars-table">
           <thead>
             <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id">
@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts" generic="T extends DownloadRow">
-import { computed, onMounted, onUnmounted, ref, type Ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch, type Ref } from "vue";
 import {
   FlexRender,
   createColumnHelper,
@@ -42,6 +42,7 @@ const props = defineProps<{
   labelHeader?: string;
   label?: (download: T) => string;
   hideQuality?: boolean;
+  refreshKey?: number;
 }>();
 
 const emit = defineEmits<{
@@ -119,12 +120,33 @@ async function loadDownloads() {
   }
 }
 
+function handleVisibilityChange() {
+  if (!document.hidden) {
+    loadDownloads();
+  }
+}
+
+watch(
+  () => props.refreshKey,
+  (next, previous) => {
+    if (next !== undefined && next !== previous) {
+      loadDownloads();
+    }
+  },
+);
+
 onMounted(() => {
   loadDownloads();
-  timerId = setInterval(loadDownloads, 5000);
+  timerId = setInterval(() => {
+    if (!document.hidden) {
+      loadDownloads();
+    }
+  }, 5000);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
 });
 
 onUnmounted(() => {
   clearInterval(timerId);
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 </script>

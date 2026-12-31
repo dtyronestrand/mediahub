@@ -12,6 +12,7 @@ const router = createRouter({
         {path: '/movies', name: 'Movies', component: () => import('./views/Movies.vue')},
         {path: '/tv', name: "TV", component: () => import('./views/TV.vue')},
         {path: '/books', name: "Books", component: () => import('./views/Books.vue')},
+        {path: '/:pathMatch(.*)*', redirect: '/'},
     ]
 })
 createApp(App)

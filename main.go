@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
 )
@@ -104,7 +105,7 @@ func run() error {
 		}
 		return cmdRefreshTitles(os.Stdout, lib, client, refreshTitles)
 	case serve:
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return cmdServe(ctx, lib, addr)
 	case searchShow != "":

@@ -22,7 +22,25 @@
                     </span>
                 </td>
                 <td>{{ episode.file ? episode.file.quality : "---" }}</td>
-                <td><span v-if="grabResults[episode.episodeNumber]" :class="{'grab-error': grabResults[episode.episodeNumber]?.failed}"">{{ grabResults[episode.episodeNumber]?.message }}</span><button v-else-if="canGrab(episode)" type="button" class="row-action" :disabled="grabbingEpisode !== null" @click="grab(episode)">{{ grabbingEpisode === episode.episodeNumber ? "Grabbing..." : "Grab" }}</button></td>
+                <td>
+                    <div class="action-cell">
+                        <span
+                            v-if="grabResults[episode.episodeNumber]"
+                            :class="{ 'grab-error': grabResults[episode.episodeNumber]?.failed }"
+                        >
+                            {{ grabResults[episode.episodeNumber]?.message }}
+                        </span>
+                        <button
+                            v-if="canGrab(episode) && (!grabResults[episode.episodeNumber] || grabResults[episode.episodeNumber]?.failed)"
+                            type="button"
+                            class="row-action"
+                            :disabled="grabbingEpisode !== null"
+                            @click="grab(episode)"
+                        >
+                            {{ actionLabel(episode) }}
+                        </button>
+                    </div>
+                </td>
                 </tr>
             </tbody>
         </table>
@@ -31,14 +49,18 @@
 </template>
 
 <script setup lang="ts">
-import {ref} from "vue";
-import {grabEpisode} from "@/api";
-import type {Episode} from "@/api";
+import { ref, watch } from "vue";
+import { grabEpisode } from "@/api";
+import type { Episode } from "@/api";
 
 const props = defineProps<{
     showTmdbId: number;
     seasonNumber: number;
     episodes: Episode[];
+}>();
+
+const emit = defineEmits<{
+    grabbed: [];
 }>();
 
 const grabbingEpisode = ref<number | null>(null);
@@ -50,19 +72,51 @@ interface GrabResult {
 
 const grabResults = ref<Record<number, GrabResult>>({});
 
+watch(
+    () => [props.showTmdbId, props.seasonNumber] as const,
+    () => {
+        grabResults.value = {};
+        grabbingEpisode.value = null;
+    },
+);
+
+watch(
+    () => props.episodes.map((episode) => `${episode.episodeNumber}:${episode.file?.path ?? ""}`).join("|"),
+    () => {
+        for (const episode of props.episodes) {
+            const result = grabResults.value[episode.episodeNumber];
+            if (result && !result.failed) {
+                delete grabResults.value[episode.episodeNumber];
+            }
+        }
+    },
+);
+
 function canGrab(episode: Episode): boolean {
-    return episode.file === null && episode.monitored;
+    return episode.monitored;
+}
+
+function actionLabel(episode: Episode): string {
+    if (grabbingEpisode.value === episode.episodeNumber) {
+        return "Grabbing...";
+    }
+    if (grabResults.value[episode.episodeNumber]?.failed) {
+        return "Retry";
+    }
+    return episode.file !== null ? "Upgrade" : "Grab";
 }
 
 async function grab(episode: Episode) {
     grabbingEpisode.value = episode.episodeNumber;
+    delete grabResults.value[episode.episodeNumber];
     try {
         const download = await grabEpisode(props.showTmdbId, props.seasonNumber, episode.episodeNumber);
-        grabResults.value[episode.episodeNumber] = {message: `Sent: ${download.quality}`, failed: false};
-    }catch (err) {
+        grabResults.value[episode.episodeNumber] = { message: `Sent: ${download.quality}`, failed: false };
+        emit("grabbed");
+    } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        grabResults.value[episode.episodeNumber] = {message, failed: true};
-    }finally {
+        grabResults.value[episode.episodeNumber] = { message, failed: true };
+    } finally {
         grabbingEpisode.value = null;
     }
 }
@@ -90,6 +144,13 @@ function statusClass(episode: Episode): string {
 </script>
 
 <style scoped>
+.action-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
 .grab-error {
     color: var(--tangerine);
 }

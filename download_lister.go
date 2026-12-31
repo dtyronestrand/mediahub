@@ -32,7 +32,7 @@ func (l combinedLister) Torrents(category string) ([]qbittorrent.Torrent, error)
 
 	jobs, err := l.usenet.History(category)
 	if err != nil {
-		log.Printf("readin SABnzbd history: %v", err)
+		log.Printf("reading SABnzbd history: %v", err)
 		return torrents, nil
 	}
 
@@ -41,12 +41,13 @@ func (l combinedLister) Torrents(category string) ([]qbittorrent.Torrent, error)
 			continue
 		}
 		torrents = append(torrents, qbittorrent.Torrent{
-			Name:        job.Name,
-			Hash:        job.ID,
-			Category:    job.Category,
-			Tags:        job.Name,
-			Progress:    1,
-			ContentPath: l.paths.translate(job.Storage),
+			Name:         job.Name,
+			Hash:         job.ID,
+			Category:     job.Category,
+			Tags:         job.Name,
+			Progress:     1,
+			ContentPath:  l.paths.translate(job.Storage),
+			CompletionOn: job.Completed,
 		})
 	}
 	return torrents, nil

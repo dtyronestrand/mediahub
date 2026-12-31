@@ -77,7 +77,7 @@ func cmdRefreshTitles(out io.Writer, lib *library.Library, fetcher showDetailsFe
 		fmt.Fprintf(out, "  %s\n", title)
 	}
 	if len(searchTitles) == 0 {
-		fmt.Fprintln(out, "none are from an English-speaking country, so searches us the main title only")
+		fmt.Fprintln(out, "none are from an English-speaking country, so searches use the main title only")
 		return nil
 	}
 	fmt.Fprintf(out, "Searches will also use %d of them:\n", len(searchTitles))

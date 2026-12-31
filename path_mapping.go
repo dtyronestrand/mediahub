@@ -15,7 +15,7 @@ func newPathMapping(remote, local string) (pathMapping, error) {
 		return pathMapping{}, nil
 	}
 	if remote == "" || local == "" {
-		return pathMapping{}, errors.New("SABNZBD_REMOTE_PATH and SABZBD_LOCAL_PATH must be set together")
+		return pathMapping{}, errors.New("SABNZBD_REMOTE_PATH and SABNZBD_LOCAL_PATH must be set together")
 	}
 	return pathMapping{
 		remote: strings.TrimRight(remote, "/"),

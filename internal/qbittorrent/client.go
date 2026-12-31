@@ -18,7 +18,7 @@ var (
 	ErrInvalidCredentials = errors.New("qbittorrent: invalid username or password")
 	ErrIPBanned           = errors.New("qbittorrent: IP address is banned after too many failed logins")
 	ErrNotLoggedIn        = errors.New("qbittorrent: not logged in")
-	ErrTorrentRejected    = errors.New("qbittorrent: torrent was not added`")
+	ErrTorrentRejected    = errors.New("qbittorrent: torrent was not added")
 )
 
 type Client struct {
@@ -29,15 +29,17 @@ type Client struct {
 }
 
 type Torrent struct {
-	Hash        string  `json:"hash"`
-	Name        string  `json:"name"`
-	Progress    float64 `json:"progress"`
-	State       string  `json:"state"`
-	SizeBytes   int64   `json:"size"`
-	Category    string  `json:"category"`
-	Tags        string  `json:"tags"`
-	SavePath    string  `json:"save_path"`
-	ContentPath string  `json:"content_path"`
+	Hash         string  `json:"hash"`
+	Name         string  `json:"name"`
+	Progress     float64 `json:"progress"`
+	State        string  `json:"state"`
+	SizeBytes    int64   `json:"size"`
+	Category     string  `json:"category"`
+	Tags         string  `json:"tags"`
+	SavePath     string  `json:"save_path"`
+	ContentPath  string  `json:"content_path"`
+	AddedOn      int64   `json:"added_on"`
+	CompletionOn int64   `json:"completion_on"`
 }
 
 func NewClient(baseURL string, username string, password string) (*Client, error) {

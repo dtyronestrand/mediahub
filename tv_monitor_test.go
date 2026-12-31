@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/dtyronestrand/mediahub/internal/library"
 	"github.com/dtyronestrand/mediahub/internal/qbittorrent"
@@ -72,6 +73,55 @@ func TestImportEpisodeDownload(t *testing.T) {
 		}
 		if len(seasons) != 1 || seasons[0].OnDisk != 1 {
 			t.Errorf("SeasonProgressFor(1396) = %+v, want 1 season with OnDisk = 1", seasons)
+		}
+	})
+
+	t.Run("upgrading an episode removes the previous file on disk", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		tvPath := t.TempDir()
+		oldPath := filepath.Join(tvPath, "Breaking Bad (2008)", "Season 01", "Breaking Bad - S01E02 - WEBDL-720p.mkv")
+		writeDownloadedFile(t, oldPath, 300)
+		if err := lib.SaveEpisodeFile(library.EpisodeFile{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 2,
+			Path:          oldPath,
+			Quality:       "WEBDL-720p",
+			SizeBytes:     300,
+		}); err != nil {
+			t.Fatalf("SaveEpisodeFile() error = %v", err)
+		}
+
+		download, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 2,
+			ReleaseTitle:  "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP",
+			GUID:          "guid-upgrade",
+			Quality:       "Bluray-1080p",
+			SizeBytes:     500,
+		})
+		if err != nil {
+			t.Fatalf("AddEpisodeDownload() error = %v", err)
+		}
+
+		newSource := filepath.Join(t.TempDir(), "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP.mkv")
+		writeDownloadedFile(t, newSource, 500)
+
+		got, err := importEpisodeDownload(lib, download, newSource, tvPath)
+		if err != nil {
+			t.Fatalf("importEpisodeDownload() error = %v", err)
+		}
+
+		want := filepath.Join(tvPath, "Breaking Bad (2008)", "Season 01", "Breaking Bad - S01E02 - Bluray-1080p.mkv")
+		if got != want {
+			t.Errorf("importEpisodeDownload() = %q, want %q", got, want)
+		}
+		if _, err := os.Stat(want); err != nil {
+			t.Errorf("expected upgraded file at %s: %v", want, err)
+		}
+		if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
+			t.Errorf("old file %s still exists after upgrade (err = %v)", oldPath, err)
 		}
 	})
 
@@ -154,6 +204,56 @@ func TestCheckEpisodeDownloads(t *testing.T) {
 		}
 		if lister.loginCalls != 0 {
 			t.Errorf("Login calls = %d, want 0", lister.loginCalls)
+		}
+	})
+
+	t.Run("ignores an older completed torrent when checking an upgrade download", func(t *testing.T) {
+		lib := openBreakingBadLibrary(t)
+		grabbedAt := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+		if _, err := lib.AddEpisodeDownload(library.EpisodeDownload{
+			ShowTMDBID:    1396,
+			SeasonNumber:  1,
+			EpisodeNumber: 1,
+			ReleaseTitle:  "Breaking.Bad.S01E01.1080p.BluRay.x264-NEW",
+			GUID:          "guid-new",
+			Quality:       "Bluray-1080p",
+			SizeBytes:     500,
+			GrabbedAt:     grabbedAt,
+		}); err != nil {
+			t.Fatalf("AddEpisodeDownload() error = %v", err)
+		}
+
+		oldFile := filepath.Join(t.TempDir(), "old.mkv")
+		writeDownloadedFile(t, oldFile, 300)
+		lister := &stubTorrentLister{
+			torrents: []qbittorrent.Torrent{
+				{
+					Name:         "Breaking Bad S01E01 720p",
+					Progress:     1,
+					State:        "uploading",
+					Tags:         "tv-1396-s01e01",
+					ContentPath:  oldFile,
+					CompletionOn: grabbedAt.Add(-time.Hour).Unix(),
+				},
+				{
+					Name:     "Breaking Bad S01E01 1080p",
+					Progress: 0.3,
+					State:    "downloading",
+					Tags:     "tv-1396-s01e01",
+					AddedOn:  grabbedAt.Add(time.Second).Unix(),
+				},
+			},
+		}
+
+		completed, err := checkEpisodeDownloads(lib, lister, t.TempDir())
+		if err != nil {
+			t.Fatalf("checkEpisodeDownloads() error = %v", err)
+		}
+		if len(completed) != 0 {
+			t.Errorf("completed = %+v, want none because only the old torrent finished", completed)
+		}
+		if _, active, _ := lib.ActiveEpisodeDownload(1396, 1, 1); !active {
+			t.Error("upgrade download is no longer active")
 		}
 	})
 }

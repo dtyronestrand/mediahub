@@ -633,6 +633,20 @@ func TestGrabEpisode(t *testing.T) {
 			wantStatus: http.StatusBadRequest,
 		},
 		{
+			name:       "negative season",
+			path:       "/api/shows/1396/seasons/-1/episodes/2/grab",
+			searcher:   &stubEpisodeSearcher{},
+			downloader: &stubDownloader{},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "zero episode",
+			path:       "/api/shows/1396/seasons/1/episodes/0/grab",
+			searcher:   &stubEpisodeSearcher{},
+			downloader: &stubDownloader{},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
 			name:       "show not in library",
 			path:       "/api/shows/9999/seasons/1/episodes/1/grab",
 			searcher:   &stubEpisodeSearcher{},

@@ -21,7 +21,7 @@ func (s *stubUsenetHistory) History(category string) ([]sabnzbd.Job, error) {
 
 func TestCombinedLister(t *testing.T) {
 	torrent := qbittorrent.Torrent{Name: "The.Matrix.1999.1080p", Tags: "tmdb-603", Progress: 0.5, ContentPath: "/downloads/The.Matrix.1999.1080p"}
-	completed := sabnzbd.Job{Name: "tv-2734-s25e13", Category: "mediahub", Status: sabnzbd.StatusCompleted, Storage: "/sab/complete/mediahub/tv-2734-s25e13"}
+	completed := sabnzbd.Job{Name: "tv-2734-s25e13", Category: "mediahub", Status: sabnzbd.StatusCompleted, Storage: "/sab/complete/mediahub/tv-2734-s25e13", Completed: 1700000000}
 	failed := sabnzbd.Job{Name: "book-427578", Category: "mediahub", Status: sabnzbd.StatusFailed, FailMessage: "Repair failed"}
 
 	t.Run("adds completed Usenet jobs after the torrents", func(t *testing.T) {

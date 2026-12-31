@@ -68,8 +68,8 @@ func checkBookDownloads(lib *library.Library, lister torrentLister, booksPath st
 
 	var completed []library.BookDownload
 	for _, download := range downloads {
-		torrent, found := findTorrentByTag(torrents, grab.BookTag(download.BookHardcoverID))
-		if !found || torrent.Progress < 1 {
+		torrent, found := findCompletedTorrentByTag(torrents, grab.BookTag(download.BookHardcoverID), download.GrabbedAt)
+		if !found {
 			continue
 		}
 		importedPath, err := importBookDownload(lib, download, torrent.ContentPath, booksPath)

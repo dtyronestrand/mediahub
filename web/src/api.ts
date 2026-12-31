@@ -158,8 +158,8 @@ export async function addShow(tmdbId: number): Promise<AddShowResult> {
   return "added";
 }
 
-export async function fetchShow(tmdbId: number): Promise<ShowDetail> {
-  const response = await fetch(`/api/shows/${tmdbId}`)
+export async function fetchShow(tmdbId: number, signal?: AbortSignal): Promise<ShowDetail> {
+  const response = await fetch(`/api/shows/${tmdbId}`, { signal })
   if(!response.ok) {
     throw new Error(`Loading show failed: ${response.status} ${response.statusText}`)
   }

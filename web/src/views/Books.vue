@@ -17,11 +17,12 @@ Books
     <Loader v-if="booksLoading && books.length === 0"/>
     <p v-else-if="booksError" class="status-line is-error">Library not loaded: {{ booksError }}</p>
 <p v-else-if="books.length === 0" class="status-line">No books in library</p>
-    <BooksTable v-else :books="books"/>
+    <BooksTable v-else :books="books" @grabbed="downloadsRefreshKey++"/>
     <DownloadPanel
     :load="fetchBookDownloads"
     label-header="Book"
     :label="(download) => download.bookTitle"
+    :refresh-key="downloadsRefreshKey"
     hide-quality
     @finished="loadBooks"
     />
@@ -39,6 +40,7 @@ import DownloadPanel from "@/components/DownloadPanel.vue";
 const booksLoading = ref(false);
 const books = ref<Book[]>([]);  
 const booksError = ref<string | null>(null);
+const downloadsRefreshKey = ref(0);
 
 async function loadBooks() {
     booksLoading.value = true;

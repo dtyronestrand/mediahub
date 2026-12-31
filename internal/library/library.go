@@ -48,7 +48,7 @@ func Open(filePath string) (*Library, error) {
 	var database *sql.DB
 	var err error
 
-	database, err = sql.Open("sqlite", filePath+"?_pragma=foreign_keys(1)")
+	database, err = sql.Open("sqlite", filePath+"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, fmt.Errorf("opening database %q: %w", filePath, err)
 	}
@@ -184,7 +184,13 @@ func (l *Library) List() ([]Movie, error) {
 	return movies, nil
 }
 func (l *Library) Remove(tmdbID int) error {
-	result, err := l.database.Exec("DELETE FROM movies WHERE tmdb_id = ?", tmdbID)
+	transaction, err := l.database.Begin()
+	if err != nil {
+		return fmt.Errorf("starting transaction: %w", err)
+	}
+	defer transaction.Rollback()
+
+	result, err := transaction.Exec("DELETE FROM movies WHERE tmdb_id = ?", tmdbID)
 	if err != nil {
 		return fmt.Errorf("removing movie with TMDB ID %d: %w", tmdbID, err)
 	}
@@ -194,6 +200,15 @@ func (l *Library) Remove(tmdbID int) error {
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("removing movie with TMDB ID %d: %w", tmdbID, ErrMovieNotFound)
+	}
+	if _, err := transaction.Exec("DELETE FROM movie_files WHERE tmdb_id = ?", tmdbID); err != nil {
+		return fmt.Errorf("removing movie file for TMDB ID %d: %w", tmdbID, err)
+	}
+	if _, err := transaction.Exec("DELETE FROM downloads WHERE tmdb_id = ?", tmdbID); err != nil {
+		return fmt.Errorf("removing downloads for TMDB ID %d: %w", tmdbID, err)
+	}
+	if err := transaction.Commit(); err != nil {
+		return fmt.Errorf("committing removal of TMDB ID %d: %w", tmdbID, err)
 	}
 	return nil
 }

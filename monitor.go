@@ -34,11 +34,8 @@ func checkDownloads(lib *library.Library, lister torrentLister, moviesPath strin
 
 	var completed []library.Download
 	for _, download := range downloads {
-		torrent, found := findTorrentByTag(torrents, movieTag(download.TMDBID))
+		torrent, found := findCompletedTorrentByTag(torrents, movieTag(download.TMDBID), download.GrabbedAt)
 		if !found {
-			continue
-		}
-		if torrent.Progress < 1 {
 			continue
 		}
 		importedPath, err := importDownload(lib, download, torrent.ContentPath, moviesPath)
@@ -88,6 +85,11 @@ func importDownload(lib *library.Library, download library.Download, contentPath
 		return "", fmt.Errorf("looking up movie %d: %w", download.TMDBID, err)
 	}
 
+	existingFile, hadExistingFile, err := lib.MovieFileFor(movie.TMDBID)
+	if err != nil {
+		return "", fmt.Errorf("checking existing movie file: %w", err)
+	}
+
 	sourcePath, err := importer.FindMovieFile(contentPath)
 	if err != nil {
 		return "", err
@@ -115,6 +117,11 @@ func importDownload(lib *library.Library, download library.Download, contentPath
 	})
 	if err != nil {
 		return "", fmt.Errorf("saving movie file: %w", err)
+	}
+	if hadExistingFile && existingFile.Path != "" && existingFile.Path != destinationPath {
+		if err := os.Remove(existingFile.Path); err != nil && !os.IsNotExist(err) {
+			log.Printf("removing replaced movie file %s: %v", existingFile.Path, err)
+		}
 	}
 	return destinationPath, nil
 }

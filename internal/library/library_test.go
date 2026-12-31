@@ -287,6 +287,53 @@ func TestForeignKeysEnabled(t *testing.T) {
 	if enabled != 1 {
 		t.Errorf("PRAGMA foreign_keys = %d, want 1", enabled)
 	}
+
+	var journalMode string
+	if err := lib.database.QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
+		t.Fatalf("reading PRAGMA journal_mode: %v", err)
+	}
+	if journalMode != "wal" {
+		t.Errorf("PRAGMA journal_mode = %q, want %q", journalMode, "wal")
+	}
+
+	var busyTimeout int
+	if err := lib.database.QueryRow("PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
+		t.Fatalf("reading PRAGMA busy_timeout: %v", err)
+	}
+	if busyTimeout != 5000 {
+		t.Errorf("PRAGMA busy_timeout = %d, want 5000", busyTimeout)
+	}
+}
+
+func TestRemoveCleansUpMovieFilesAndDownloads(t *testing.T) {
+	lib := openTestLibrary(t)
+	movie := Movie{
+		TMDBID:    841,
+		Title:     "Dune",
+		Year:      1984,
+		AddedOn:   time.Date(2025, 3, 15, 10, 30, 0, 0, time.UTC),
+		Monitored: true,
+	}
+	if err := lib.Add(movie); err != nil {
+		t.Fatalf("Add() error = %v", err)
+	}
+	if err := lib.SaveMovieFile(sampleMovieFile(841)); err != nil {
+		t.Fatalf("SaveMovieFile() error = %v", err)
+	}
+	if _, err := lib.AddDownload(sampleDownload(841)); err != nil {
+		t.Fatalf("AddDownload() error = %v", err)
+	}
+
+	if err := lib.Remove(841); err != nil {
+		t.Fatalf("Remove(841) error = %v", err)
+	}
+
+	if _, found, err := lib.MovieFileFor(841); err != nil || found {
+		t.Errorf("MovieFileFor(841) = found:%v, err:%v; want not found", found, err)
+	}
+	if _, found, err := lib.ActiveDownload(841); err != nil || found {
+		t.Errorf("ActiveDownload(841) = found:%v, err:%v; want not found", found, err)
+	}
 }
 
 func TestGetShow(t *testing.T) {

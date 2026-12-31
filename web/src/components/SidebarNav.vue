@@ -4,8 +4,6 @@ const items = [
   { label: 'Movies', to: '/movies' },
   { label: 'TV', to: '/tv' },
   { label: 'Books', to: '/books' },
-  { label: 'Search', to: '/search' },
-  { label: 'Settings', to: '/settings' },
 ]
 </script>
 

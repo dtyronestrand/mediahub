@@ -4,14 +4,14 @@
             <thead>
                 <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id">
                     <th v-for="header in headerGroup.headers" :key="header.id" :colspan="header.colSpan">
-                        <FlexRender :render="header.column.columnDef.header" :props="header.getContext()"/>
+                        <FlexRender v-if="!header.isPlaceholder" :header="header" />
                     </th>
                 </tr>
             </thead>
             <tbody>
                 <tr v-for="row in table.getRowModel().rows" :key="row.id">
                     <td v-for="cell in row.getAllCells()" :key="cell.id">
-                        <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()"/>
+                        <FlexRender :cell="cell" />
                     </td>
                 </tr>
             </tbody>
@@ -21,9 +21,9 @@
 </template>
 
 <script setup lang="ts">
-import {grabBook} from "@/api";
-import type {Book} from "@/api";
-import {computed, h, ref} from "vue";
+import { grabBook } from "@/api";
+import type { Book } from "@/api";
+import { computed, h, ref } from "vue";
 import {
     FlexRender,
     createColumnHelper,
@@ -35,46 +35,63 @@ const props = defineProps<{
     books: Book[];
 }>();
 
+const emit = defineEmits<{
+    grabbed: [];
+}>();
+
 interface GrabResult {
     message: string;
     failed: boolean;
 }
 
 const grabbingId = ref<number | null>(null);
-    const grabResults = ref<Record<number, GrabResult>>({});
+const grabResults = ref<Record<number, GrabResult>>({});
 
-    async function grab(book: Book) {
-        grabbingId.value = book.hardcoverId;
-        try {
-            await grabBook(book.hardcoverId);
-            grabResults.value[book.hardcoverId] = {message: "sent", failed: false};
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            grabResults.value[book.hardcoverId] = {message, failed: true};
-        }finally {
-            grabbingId.value = null;
-        }
+async function grab(book: Book) {
+    grabbingId.value = book.hardcoverId;
+    delete grabResults.value[book.hardcoverId];
+    try {
+        await grabBook(book.hardcoverId);
+        grabResults.value[book.hardcoverId] = { message: "sent", failed: false };
+        emit("grabbed");
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        grabResults.value[book.hardcoverId] = { message, failed: true };
+    } finally {
+        grabbingId.value = null;
     }
+}
 
-    function actionCell(book: Book) {
-        const result = grabResults.value[book.hardcoverId];
-        if (result) {
-            return h("span", {class: {"grab-error": result.failed}}, result.message);
-        }
-        if (book.onDisk){
-            return "---";
-        }
-         return h(
-            "button",
-            {
-                type: "button",
-                class: "row-action",
-                disabled: grabbingId.value !== null,
-                onClick: () => grab(book),
-            },
-            grabbingId.value === book.hardcoverId ? "Grabbing..." : "Grab",
-         );
+function actionCell(book: Book) {
+    if (book.onDisk) {
+        return "---";
     }
+    const result = grabResults.value[book.hardcoverId];
+    if (result && !result.failed) {
+        return h("span", result.message);
+    }
+    const button = h(
+        "button",
+        {
+            type: "button",
+            class: "row-action",
+            disabled: grabbingId.value !== null,
+            onClick: () => grab(book),
+        },
+        grabbingId.value === book.hardcoverId
+            ? "Grabbing..."
+            : result?.failed
+              ? "Retry"
+              : "Grab",
+    );
+    if (result?.failed) {
+        return h("div", { class: "action-cell" }, [
+            h("span", { class: "grab-error" }, result.message),
+            button,
+        ]);
+    }
+    return button;
+}
 const features = tableFeatures({});
 const columnHelper = createColumnHelper<typeof features, Book>();
 
@@ -119,6 +136,13 @@ const table = useTable({
 </script>
 
 <style scoped>
+.action-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
 .grab-error {
     color: var(--tangerine);
 }

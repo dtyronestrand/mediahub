@@ -157,9 +157,6 @@ func Episode(lib *library.Library, searcher Searcher, adder Adder, profile quali
 		return Result{}, &NoAcceptableReleaseError{Query: query}
 	}
 
-	if err := adder.Login(); err != nil {
-		return Result{}, fmt.Errorf("logging in to qBittorrent: %w", err)
-	}
 	release := best.Candidate.Result
 	if err := Send(adder, release, EpisodeTag(showTMDBID, season, episode)); err != nil {
 		return Result{}, err

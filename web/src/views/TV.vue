@@ -11,8 +11,20 @@
     <p v-else-if="showsError" class="status-line is-error">Library not loaded: {{ showsError }}</p>
     <p v-else-if="shows.length === 0" class="status-line">No shows in library</p>
     <ShowsTable v-else :shows="shows" @select="selectedShowId = $event"/>
-    <ShowDetail v-if="selectedShowId !== null" :tmdb-id="selectedShowId" :refresh-key="showRefreshKey"@close="selectedShowId = null"/>
-    <DownloadPanel :load="fetchEpisodeDownloads" label-header="Episode" :label="episodeLabel" @finished="showRefreshKey++"/>
+    <ShowDetail
+      v-if="selectedShowId !== null"
+      :tmdb-id="selectedShowId"
+      :refresh-key="showRefreshKey"
+      @close="selectedShowId = null"
+      @grabbed="downloadsRefreshKey++"
+    />
+    <DownloadPanel
+      :load="fetchEpisodeDownloads"
+      label-header="Episode"
+      :label="episodeLabel"
+      :refresh-key="downloadsRefreshKey"
+      @finished="showRefreshKey++"
+    />
 </template>
 <script setup lang="ts">
 import { onMounted, ref} from "vue";
@@ -44,6 +56,7 @@ async function loadShows() {
 
 const selectedShowId = ref<number | null>(null);
 const showRefreshKey = ref(0);
+const downloadsRefreshKey = ref(0);
 function episodeLabel(download: EpisodeDownload): string {
     return formatEpisodeCode(download.seasonNumber, download.episodeNumber);
 }
